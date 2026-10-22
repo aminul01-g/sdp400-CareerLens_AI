@@ -121,8 +121,8 @@ valid session for any account.
 | `FEEDBACK_PRIOR_MIN_SAMPLES` | `5` | How many observations a role needs before its prior is used at all. |
 | `LOG_LEVEL` | `INFO` | |
 | `LOG_JSON` | `false` | `true` for machine-readable logs. |
-| `ADMIN_EMAIL` | — | Read by `scripts/seed_admin.py`, not the API. |
-| `ADMIN_PASSWORD` | — | As above. Generate; do not hand-write. |
+| `ADMIN_EMAIL` | — | Read by `scripts/seed_admin.py`, not the API. `sync: false`, so set it in the dashboard — Render does not populate it. It is the administrator's sign-in address. |
+| `ADMIN_PASSWORD` | — | As above. Generate; do not hand-write. It is the administrator's sign-in password, so keep a copy of it: `generateValue: true` shows the value only once, at the moment the blueprint is applied. |
 
 ### A typo will not fail the boot — it will be ignored
 
@@ -208,9 +208,22 @@ docker run --rm <image> alembic upgrade head
 
 `seed_taxonomy.py` and `seed_job_roles.py` are idempotent, so running them on
 every boot is safe and self-healing: add a skill to `data/skills_taxonomy.json`,
-redeploy, and the new skill is there. `seed_admin.py` is idempotent by email and is
-*not* in the boot command, because an admin account should be created deliberately
-rather than resurrected on every deploy.
+redeploy, and the new skill is there.
+
+`seed_admin.py` is in the boot command too, and is idempotent by email: it creates
+the administrator when the address is new, and otherwise rewrites that account's
+password and role from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Because those variables are
+read on every boot, the administrator's password does not change between deploys — but
+a demotion made in the admin UI is undone by the next deploy. When the two variables
+are absent the script logs a warning and returns success, so a deployment that does
+not want an administrator still boots.
+
+Note that `render.yaml` only reaches a service when the blueprint is applied. A
+service created before a change to the blueprint keeps the start command it was
+created with, so if the boot order is updated here, the live service has to be
+updated to match — either from the blueprint page in the dashboard, or with
+`render services update <service> --start-command "..."`. Otherwise the new seed
+step never runs, and no administrator exists even though the variables are set.
 
 ### Why `-m scripts.seed_taxonomy` and not `scripts/seed_taxonomy.py`
 
