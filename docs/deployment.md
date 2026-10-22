@@ -488,6 +488,24 @@ The administrator specs are skipped unless `E2E_ADMIN_EMAIL` and
 `E2E_ADMIN_PASSWORD` are exported, because a repository should not carry an
 administrator's password.
 
+### Inspecting the production database
+
+The database is not reachable from a laptop. Render's internal URL only resolves
+on Render's private network, and the instance's IP allow-list holds one entry:
+the API service's own egress address. The way in is the dashboard's **Shell**
+tab, which opens `psql` inside the Postgres container.
+
+[`production-queries.sql`](production-queries.sql) is a set of read-only queries
+written against this schema — accounts, profiles, the recommendation runs and
+the skill gaps they produced, the audit trail, resumes, roadmaps and community
+feedback. It can be pasted into the Shell whole, or a single query copied out
+of it. Every statement in it is a `SELECT`.
+
+The Shell is a superuser session on a live database, so one warning belongs
+here: do not run `select *` from the `user` table. The password hashes land in
+the terminal scrollback and in Render's log. The queries name their columns
+instead.
+
 ---
 
 ## 12. What is not automated, and why
