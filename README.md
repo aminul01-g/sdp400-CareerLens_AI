@@ -12,7 +12,7 @@ with a visible rubric. The assistant explains and sequences; the engine still
 decides every number. It is off unless you give it an API key, and nothing in
 the core needs it.
 
-Built for SDP400. Runs entirely on your machine with `docker compose up`.
+Built by a team for SDP400. Runs entirely on your machine with `docker compose up`.
 
 ---
 
@@ -28,7 +28,7 @@ Built for SDP400. Runs entirely on your machine with `docker compose up`.
 | **Skill gap** | Missing skills in strict weight order, tiered critical → important → desirable |
 | **Learns from use** | Say whether a role is worth keeping; the aggregate moves future rankings by at most 10% |
 | **Operational** | Rate limiting, email verification, password reset and a full audit log |
-| **Evaluation** | 26 hand-labelled profiles; top-3 hit rate 1.000 against a committed threshold of 0.75 |
+| **Evaluation** | 26 hand-labelled profiles; top-3 hit rate 1.000 (26/26), top-1 0.692, MRR 0.840 at a committed threshold of 0.75 — enough for a course project, not a labour-market study |
 | **AI career assistant** *(optional)* | A mentor that answers from your own record, learning roadmaps with a portfolio project, a job-description analyser, a CV advisor and a mock interview — in **English or Bangla** |
 | **No trained model** | A formula, chosen so every number in the UI can be checked by hand |
 
@@ -167,7 +167,7 @@ backend/
     core/           Settings, security, logging
   data/             skills_taxonomy.json, job_roles.json — the knowledge base
   alembic/          Migrations
-  tests/            38 files, 692 tests
+  tests/            49 files, 849 tests
 frontend/
   app/              Next.js App Router: (public), (app), (admin)
   src/              components, hooks, lib/api, middleware
@@ -200,7 +200,7 @@ at the top of `backend/requirements.txt`.
 
 ## Engineering
 
-- **849 tests**, ruff and mypy clean.
+- **849 tests** (753 test functions across 49 files; parametrisation expands the collected count), ruff and mypy clean.
 - **47 browser tests** (Playwright + axe) over the live application — 46 pass;
   the administrator spec is skipped unless `E2E_ADMIN_PASSWORD` is set.
 - **Determinism** is a stated acceptance criterion: the same input gives the same
