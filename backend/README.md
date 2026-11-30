@@ -122,7 +122,7 @@ alembic/          Migrations. Never edit one that has been applied.
 data/             The knowledge base. skills_taxonomy.json, job_roles.json,
                   learning_resources.json (211 verified learning resources).
 scripts/          Seeds, doc generators, fixture generator.
-tests/            48 files, 849 tests.
+tests/            49 files, 849 tests.
 ```
 
 Dependencies point downwards. A route that contains an `if` statement is a route
