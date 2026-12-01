@@ -8,7 +8,7 @@
  * field errors rather than a client-side guess.
  */
 
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "admin" | "guest";
 
 export interface Page<T> {
   total: number;

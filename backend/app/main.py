@@ -18,14 +18,17 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import ForbiddenError, register_exception_handlers
 from app.core.logging import configure_logging, request_id_var
 from app.core.request_context import client_ip_var, peer_ip_var, resolve_client_ip
+from app.core.security import TokenError, decode_access_token
 from app.db.session import check_database_connection, engine
+from app.models.user import UserRole
 
 logger = logging.getLogger("app.main")
 
@@ -36,7 +39,8 @@ AI/ML roles.
 ### What this API does
 
 1. **Authentication** — register, log in, refresh, and manage a session with
-   JWT bearer tokens and `user` / `admin` roles.
+   JWT bearer tokens and `user` / `admin` roles, plus a read-only `guest` role
+   for the public demo (`POST /api/auth/guest`).
 2. **Profile CRUD** — headline, career goal, bio, links, education level.
 3. **Skill management** — skills are chosen from a curated taxonomy of AI/ML
    skills (with aliases) and carry a proficiency from 1 to 5.
@@ -113,6 +117,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID"],
         max_age=600,
     )
+
+    # Guest sessions are read-only. The guard lives here, as middleware,
+    # rather than as a dependency on every mutation route, for one reason:
+    # there are 38 of those routes across 16 files, and a per-route gate is
+    # a gate a future route can forget. Deny-by-default at the edge means a
+    # new write endpoint is closed to guests until somebody deliberately
+    # opens it, which is the safe direction for a shared demo account.
+    #
+    # Only the role claim is read here. Signature, expiry, suspension and
+    # the session counter are still enforced by ``get_current_user`` on
+    # every route — a token this middleware cannot decode (expired, forged,
+    # malformed) is passed through untouched, and the route answers 401
+    # exactly as it does today.
+    _GUEST_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+    _GUEST_WRITE_ALLOWLIST = {
+        f"{settings.api_v1_prefix}/auth/refresh",
+        f"{settings.api_v1_prefix}/auth/logout",
+    }
+
+    @app.middleware("http")
+    async def guest_read_only(request: Request, call_next: Any) -> Any:
+        if (
+            request.method in _GUEST_WRITE_METHODS
+            and request.url.path.startswith(settings.api_v1_prefix)
+            and request.url.path not in _GUEST_WRITE_ALLOWLIST
+        ):
+            authorization = request.headers.get("Authorization", "")
+            if authorization.lower().startswith("bearer "):
+                try:
+                    payload = decode_access_token(authorization[7:].strip())
+                except TokenError:
+                    payload = None
+                if payload is not None and payload.get("role") == UserRole.GUEST.value:
+                    error = ForbiddenError(
+                        "Guest sessions are read-only. Create an account to save changes.",
+                        code="guest_read_only",
+                    )
+                    return JSONResponse(
+                        status_code=error.status_code, content=error.to_payload()
+                    )
+        return await call_next(request)
 
     @app.middleware("http")
     async def request_context(request: Request, call_next: Any) -> Any:

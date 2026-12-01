@@ -173,6 +173,7 @@ Environment variable ALLOWED_ORIGIN is not read by this application; did you mea
    python -m scripts.seed_taxonomy
    python -m scripts.seed_job_roles
    python -m scripts.seed_admin
+   python -m scripts.seed_guest_demo
    uvicorn app.main:app --host 0.0.0.0 --port $PORT
    ```
 
@@ -208,9 +209,11 @@ docker run --rm <image> alembic upgrade head
 
 `seed_taxonomy.py` and `seed_job_roles.py` are idempotent, so running them on
 every boot is safe and self-healing: add a skill to `data/skills_taxonomy.json`,
-redeploy, and the new skill is there. `seed_admin.py` is idempotent by email and is
-*not* in the boot command, because an admin account should be created deliberately
-rather than resurrected on every deploy.
+redeploy, and the new skill is there. `seed_admin.py` is idempotent by email
+and runs in the boot command; a deployment with no admin configured logs a
+warning and carries on rather than failing to boot. `seed_guest_demo.py` is
+idempotent the same way and also runs at boot, because the demo is only useful
+if a wiped demo profile comes back on the next cold start.
 
 ### Why `-m scripts.seed_taxonomy` and not `scripts/seed_taxonomy.py`
 
@@ -299,6 +302,7 @@ cd backend
 python -m scripts.seed_taxonomy     # 250 skills, 1,159 aliases
 python -m scripts.seed_job_roles    # 100 roles, 1,234 requirements
 python -m scripts.seed_admin        # reads ADMIN_EMAIL / ADMIN_PASSWORD
+python -m scripts.seed_guest_demo   # shared guest demo account, no credentials
 python -m scripts.seed_dev_users    # optional, development only
 ```
 

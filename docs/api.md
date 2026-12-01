@@ -4,7 +4,7 @@ Base URL in production: `https://<api-host>`
 Local: `http://localhost:8000`  
 Interactive schema: `/docs` (Swagger UI), `/redoc`, `/openapi.json`
 
-**67 paths, 95 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
+**68 paths, 96 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
 
 ## Conventions
 
@@ -78,6 +78,16 @@ Ask for a password-reset link
 - Errors: `422, 429`
 
 Start a password reset.
+
+#### `POST /api/auth/guest`
+
+Start a read-only guest demo session
+
+- Auth: public
+- Success: `200`
+- Errors: `429`
+
+Mint a session for the shared guest account. No credentials needed.
 
 #### `POST /api/auth/login`
 

@@ -30,7 +30,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Authentication",
         "Session lifecycle. Every other route needs `Authorization: Bearer <token>`.",
-        ["/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+        ["/api/auth/register", "/api/auth/login", "/api/auth/guest", "/api/auth/refresh", "/api/auth/logout",
          "/api/auth/me", "/api/auth/verify-email", "/api/auth/resend-verification",
          "/api/auth/forgot-password", "/api/auth/reset-password"],
     ),

@@ -151,6 +151,19 @@ def test_the_refusal_carries_a_retry_after_header(throttled_client: TestClient) 
     assert int(response.headers["Retry-After"]) >= 1
 
 
+def test_the_guest_route_is_rate_limited(throttled_client: TestClient) -> None:
+    """Guest sessions are free to mint, so the minting endpoint gets the same
+    treatment as login: an attacker who can mint unlimited guest sessions can
+    mint unlimited tokens to throw at everything else."""
+    for _ in range(3):
+        response = throttled_client.post("/api/auth/guest")
+        assert response.status_code == 200, response.text
+
+    response = throttled_client.post("/api/auth/guest")
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "rate_limited"
+
+
 def test_the_registration_route_is_rate_limited(throttled_client: TestClient) -> None:
     for index in range(3):
         throttled_client.post(

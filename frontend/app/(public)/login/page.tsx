@@ -28,7 +28,7 @@ import { loginSchema, type LoginInput } from "@/lib/schemas";
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { login, loginAsGuest } = useAuth();
   const from = searchParams.get("from");
 
   const [values, setValues] = React.useState<LoginInput>({ email: "", password: "" });
@@ -36,6 +36,7 @@ function LoginForm() {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [showPassword, setShowPassword] = React.useState(false);
   const [isPending, setIsPending] = React.useState(false);
+  const [isGuestPending, setIsGuestPending] = React.useState(false);
   // A one-shot message left by the session layer — "your password has
   // changed", for instance. It is taken on first render and then gone.
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -82,6 +83,22 @@ function LoginForm() {
       setFormError(errorMessage(error, "Email or password is incorrect."));
     } finally {
       setIsPending(false);
+    }
+  }
+
+  async function handleGuest() {
+    setFormError(null);
+    setIsGuestPending(true);
+    try {
+      await loginAsGuest();
+      // The same hard navigation as a password sign-in, for the same reason:
+      // the router cache may hold a stale redirect to this page.
+      const target = from && from.startsWith("/") && !from.startsWith("//") ? from : "/dashboard";
+      window.location.assign(target);
+    } catch (error) {
+      setFormError(errorMessage(error, "Could not open the guest demo. Please try again."));
+    } finally {
+      setIsGuestPending(false);
     }
   }
 
@@ -160,7 +177,7 @@ function LoginForm() {
               ) : null}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isPending}>
+            <Button type="submit" className="w-full" disabled={isPending || isGuestPending}>
               {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               {isPending ? "Signing in…" : "Sign in"}
             </Button>
@@ -176,6 +193,33 @@ function LoginForm() {
               <Link href="/register" className="font-medium text-primary hover:underline">
                 Create one
               </Link>
+            </p>
+
+            <div className="relative py-2">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <span className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-card px-2 text-muted-foreground">or</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={isPending || isGuestPending}
+              onClick={handleGuest}
+            >
+              {isGuestPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : null}
+              {isGuestPending ? "Opening the demo…" : "Continue as guest"}
+            </Button>
+
+            <p className="text-center text-sm text-muted-foreground">
+              Explore the demo with a sample profile — no account needed. Guest sessions are
+              read-only.
             </p>
           </form>
         </CardContent>

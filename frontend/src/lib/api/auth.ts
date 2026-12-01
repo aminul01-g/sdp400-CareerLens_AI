@@ -6,6 +6,8 @@ export const authApi = {
     apiFetch.post<TokenResponse>("/auth/register", body),
   login: (body: { email: string; password: string }) =>
     apiFetch.post<TokenResponse>("/auth/login", body),
+  /** Start a read-only guest demo session. No credentials needed. */
+  guest: () => apiFetch.post<TokenResponse>("/auth/guest", {}),
   /** The server holds nothing to revoke; the client discards the token. */
   logout: () => apiFetch.post<void>("/auth/logout"),
   refresh: () => apiFetch.post<TokenResponse>("/auth/refresh", {}),
