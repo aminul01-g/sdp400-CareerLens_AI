@@ -34,10 +34,18 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class UserRole(StrEnum):
-    """The two roles the proposal requires (section 4.1, "User/Admin roles")."""
+    """The roles the proposal requires (section 4.1, "User/Admin roles"), plus
+    the read-only guest role for the public demo.
+
+    ``GUEST`` is the shared demo account: it can read everything a signed-in
+    user can read, and every write is refused (see the guest guard in
+    ``app/main.py`` and ``POST /api/auth/guest``). A guest account has no
+    usable password and can never sign in through ``/api/auth/login``.
+    """
 
     USER = "user"
     ADMIN = "admin"
+    GUEST = "guest"
 
 
 class User(Base, TimestampMixin):

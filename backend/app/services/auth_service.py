@@ -112,6 +112,15 @@ def authenticate(db: Session, email: str, password: str) -> User:
         _record_login_failure(db, email)
         raise UnauthorizedError("Email or password is incorrect.", code="invalid_credentials")
 
+    if user.role == UserRole.GUEST:
+        # The shared demo account has no usable password and is only entered
+        # through POST /api/auth/guest. Refusing here means a leaked hash (or
+        # a future seed mistake) still cannot sign the account in, and the
+        # message stays the generic one so the account's existence is not
+        # confirmed to a prober.
+        _record_login_failure(db, email)
+        raise UnauthorizedError("Email or password is incorrect.", code="invalid_credentials")
+
     if not user.is_active:
         _record_login_failure(db, email, reason="account_disabled")
         raise UnauthorizedError("This account has been deactivated.", code="account_disabled")

@@ -26,7 +26,9 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isGuest: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginAsGuest: () => Promise<void>;
   register: (input: {
     name: string;
     email: string;
@@ -89,6 +91,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [queryClient],
   );
 
+  const loginAsGuest = React.useCallback(async () => {
+    const response = await authApi.guest();
+    setSession(response.access_token, response.user);
+    setUser(response.user);
+    await queryClient.invalidateQueries();
+  }, [queryClient]);
+
   const register = React.useCallback(
     async (input: { name: string; email: string; password: string; education_level?: string | null }) => {
       const response = await authApi.register(input);
@@ -128,12 +137,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // flash the signed-out state branch on `isLoading` first.
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === "admin",
+      isGuest: user?.role === "guest",
       login,
+      loginAsGuest,
       register,
       logout,
       refreshUser: revalidate,
     }),
-    [user, isLoading, login, register, logout, revalidate],
+    [user, isLoading, login, loginAsGuest, register, logout, revalidate],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

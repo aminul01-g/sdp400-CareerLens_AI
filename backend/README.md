@@ -58,6 +58,7 @@ alembic upgrade head
 python -m scripts.seed_taxonomy       # 250 skills, 1,159 alias surface forms
 python -m scripts.seed_job_roles      # 100 roles, 1,234 weighted requirements
 python -m scripts.seed_admin          # reads ADMIN_EMAIL / ADMIN_PASSWORD
+python -m scripts.seed_guest_demo     # shared guest demo account (no credentials)
 ```
 
 > Use `python -m scripts.seed_x`, **not** `python scripts/seed_x.py`. Run by path,
