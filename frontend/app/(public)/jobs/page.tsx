@@ -14,7 +14,7 @@ import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bookmark, Briefcase, ChevronLeft, ChevronRight, History, Search } from "lucide-react";
+import { Bookmark, Briefcase, ChevronLeft, ChevronRight, History, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,8 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { JobPostingCard } from "@/features/jobs/JobPostingCard";
 import { EMPLOYMENT_LABELS, WORKPLACE_LABELS } from "@/features/jobs/jobFormat";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { jobsApi } from "@/lib/api/jobs";
+import { useQuery } from "@tanstack/react-query";
 import type { JobApplication } from "@/lib/api/types";
 import {
   useMyApplications,
@@ -142,6 +144,15 @@ function JobsBoardInner() {
   // Deep links: /jobs?role=3 from a recommendation, /jobs?q=python&category=…
   const roleParam = searchParams.get("role") ?? searchParams.get("job_role_id");
   const roleId = roleParam ? Number(roleParam) : undefined;
+  const hasRoleFilter = roleId !== undefined && Number.isFinite(roleId);
+  // Name the role in the active-filter banner below; the filter arrives via
+  // the URL and there is no select control on this page to show it in.
+  const linkedRole = useQuery({
+    queryKey: ["jobs", "role-title", roleId ?? 0],
+    queryFn: () => jobsApi.get(roleId as number),
+    enabled: hasRoleFilter,
+    staleTime: 5 * 60_000,
+  });
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => { setDebounced(query.trim()); setPage(1); }, 300);
@@ -291,6 +302,25 @@ function JobsBoardInner() {
                 ))}
               </div>
             </section>
+          ) : null}
+
+          {hasRoleFilter ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-primary/5 px-4 py-3" role="status">
+              <p className="text-sm">
+                Showing live openings for{" "}
+                <strong>{linkedRole.data?.title ?? "the selected role"}</strong>
+                {linkedRole.data?.family ? <span className="text-muted-foreground"> · {linkedRole.data.family}</span> : null}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto"
+                onClick={() => { router.replace("/jobs"); setPage(1); }}
+              >
+                <X className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                Clear role filter
+              </Button>
+            </div>
           ) : null}
 
           <section aria-labelledby="results-heading" className="space-y-3">

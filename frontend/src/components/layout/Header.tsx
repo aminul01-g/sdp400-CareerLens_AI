@@ -101,7 +101,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
-        <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2 font-semibold">
+        <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2 whitespace-nowrap font-semibold">
           <Brain className="h-6 w-6 text-primary" aria-hidden="true" />
           <span>CareerLens <span className="text-primary">AI</span></span>
         </Link>
