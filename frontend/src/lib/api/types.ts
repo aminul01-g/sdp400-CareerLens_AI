@@ -232,6 +232,43 @@ export interface Achievement {
   attribution: "individual" | "team" | "unattributed" | string;
 }
 
+/** The narrative profile fields read out of a CV. Blank fields are autofilled on upload. */
+export interface ProfileProposal {
+  name: string | null;
+  headline: string | null;
+  bio: string | null;
+  location: string | null;
+  seniority: string | null;
+  education_level: string | null;
+  years_experience: number | null;
+  links: Record<string, string>;
+}
+
+export interface EducationProposal {
+  institution: string;
+  degree: string;
+  field_of_study: string | null;
+  start_year: number | null;
+  end_year: number | null;
+  grade: string | null;
+}
+
+export interface CertificationProposal {
+  name: string;
+  issuer: string;
+  issued_on: string | null;
+  credential_url: string | null;
+}
+
+export interface ProjectProposal {
+  title: string;
+  description: string;
+  tech_stack: string[];
+  repo_url: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
 export interface ResumeUpload {
   id: number;
   original_filename: string;
@@ -244,6 +281,12 @@ export interface ResumeUpload {
   detected_skills: DetectedSkill[];
   /** The quantified claims the document makes. */
   achievements: Achievement[];
+  profile_proposal?: ProfileProposal | null;
+  profile_autofilled?: string[];
+  education_proposals?: EducationProposal[];
+  certification_proposals?: CertificationProposal[];
+  project_proposals?: ProjectProposal[];
+  work_history?: WorkHistoryEntry[];
 }
 
 export interface UploadResponse {
@@ -259,7 +302,41 @@ export interface UploadResponse {
   work_history: WorkHistoryEntry[];
   /** The quantified claims the document makes. Proposals, not facts. */
   achievements: Achievement[];
+  /** Everything else the document stated — profile, education, certifications, projects. */
+  profile_proposal: ProfileProposal | null;
+  /** Profile fields filled automatically because they were blank. */
+  profile_autofilled: string[];
+  education_proposals: EducationProposal[];
+  certification_proposals: CertificationProposal[];
+  project_proposals: ProjectProposal[];
   message: string;
+}
+
+export interface CvApplyPayload {
+  profile_mode?: "fill_empty" | "overwrite" | "skip";
+  education_indexes?: number[] | null;
+  certification_indexes?: number[] | null;
+  project_indexes?: number[] | null;
+  work_history_ids?: number[] | null;
+  skills?: { skill_id: number; accepted: boolean; proficiency?: number }[];
+}
+
+export interface CvApplyResult {
+  profile_fields_applied: string[];
+  education_added: number;
+  education_skipped: number;
+  certifications_added: number;
+  certifications_skipped: number;
+  projects_added: number;
+  projects_skipped: number;
+  work_history_confirmed: number;
+  work_history_skipped: number;
+  skills_added: number;
+  skills_updated: number;
+  skills_skipped: number;
+  skills_declined: number;
+  skills_rejected: number[];
+  total_applied: number;
 }
 
 export interface SkillContribution {
@@ -438,6 +515,119 @@ export interface AdminOverview {
   latest_run_at: string | null;
   families: { family: string; count: number }[];
   top_skills: { skill_id: number; name: string; category: string; role_count: number }[];
+  published_postings?: number;
+  draft_postings?: number;
+  applications_total?: number;
+  saves_total?: number;
+  views_total?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Job postings (0015): real vacancies layered over the role knowledge base.
+// ---------------------------------------------------------------------------
+
+export type PostingStatus = "draft" | "published" | "closed" | "archived";
+export type EmploymentType = "full_time" | "part_time" | "contract" | "internship" | "freelance";
+export type WorkplaceType = "on_site" | "hybrid" | "remote";
+export type SalaryPeriod = "monthly" | "annual" | "hourly";
+export type ApplicationMethod = "external" | "internal";
+export type ApplicationStatus =
+  | "applied"
+  | "shortlisted"
+  | "interview"
+  | "offer"
+  | "rejected"
+  | "withdrawn";
+
+export interface MatchInfo {
+  score_pct: number;
+  /** "recommendation_run" = the engine's stored compatibility for the
+   *  linked role; "skill_coverage" = weighted confirmed-skill coverage. */
+  source: "recommendation_run" | "skill_coverage" | string;
+  matched_skills: string[];
+  missing_skills: string[];
+}
+
+export interface JobPostingSummary {
+  id: number;
+  title: string;
+  slug: string;
+  company_name: string;
+  company_logo_url: string | null;
+  category: string;
+  location: string;
+  workplace_type: WorkplaceType;
+  employment_type: EmploymentType;
+  seniority: string | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  salary_currency: string;
+  salary_period: SalaryPeriod;
+  application_deadline: string | null;
+  status: PostingStatus;
+  is_featured: boolean;
+  is_expired: boolean;
+  has_external_apply: boolean;
+  job_role_id: number | null;
+  job_role_title: string | null;
+  published_at: string | null;
+  created_at: string | null;
+  match: MatchInfo | null;
+  is_saved: boolean;
+  has_applied: boolean;
+}
+
+export interface JobPosting extends JobPostingSummary {
+  company_website: string | null;
+  description: string;
+  responsibilities: string[];
+  requirements: string[];
+  skills: string[];
+  external_apply_url: string | null;
+  updated_at: string | null;
+}
+
+export interface JobPostingAdminSummary extends JobPostingSummary {
+  views_count: number;
+  saves_count: number;
+  applications_count: number;
+  updated_at: string | null;
+}
+
+export interface JobApplication {
+  id: number;
+  job_posting_id: number;
+  posting_title: string;
+  company_name: string;
+  posting_slug: string;
+  applicant_name: string;
+  applicant_email: string;
+  method: ApplicationMethod;
+  status: ApplicationStatus;
+  cover_message: string | null;
+  external_url: string | null;
+  application_deadline: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ApplyResponse {
+  application: JobApplication;
+  external_url: string | null;
+  method: ApplicationMethod;
+}
+
+export interface FacetCount {
+  value: string;
+  count: number;
+}
+
+export interface PostingFacets {
+  categories: FacetCount[];
+  locations: FacetCount[];
+  employment_types: FacetCount[];
+  workplace_types: FacetCount[];
+  companies: FacetCount[];
 }
 
 export interface AdminUser {
@@ -576,6 +766,69 @@ export interface AiStatus {
   model: string;
   features: string[];
   languages: AiLanguage[];
+  /** The preset key answering for this user, e.g. "groq". Empty when off. */
+  provider_key?: string;
+  /** "user" (saved default), "environment" (deployment GROQ_*), or "none". */
+  source?: string;
+}
+
+/** A provider the user can connect, with the defaults the form starts from. */
+export interface LlmProviderPreset {
+  key: string;
+  label: string;
+  base_url: string;
+  requires_api_key: boolean;
+  default_model: string;
+  suggested_models: string[];
+}
+
+/**
+ * One saved provider connection. There is deliberately no key field here:
+ * the API reports only whether a key is stored, so no client code path can
+ * accidentally display, log or persist the credential.
+ */
+export interface LlmProviderConfig {
+  id: number;
+  provider_key: string;
+  label: string;
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+  is_default: boolean;
+  last_test_status: string | null;
+  last_test_message: string | null;
+  last_tested_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LlmProviderInput {
+  provider_key: string;
+  label?: string;
+  base_url?: string | null;
+  model: string;
+  api_key?: string;
+  is_default?: boolean;
+}
+
+export interface LlmProviderTestResult {
+  ok: boolean;
+  status: string;
+  message: string;
+  provider_key: string;
+  model: string;
+  latency_ms: number | null;
+  models_available: number | null;
+  model_listed: boolean | null;
+}
+
+export interface LlmModelListResult {
+  ok: boolean;
+  status: string;
+  message: string;
+  provider_key: string;
+  models: string[];
 }
 
 export interface MentorTurn {

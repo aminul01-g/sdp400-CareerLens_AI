@@ -15,6 +15,11 @@ import type {
   InterviewQuestion,
   InterviewSession,
   InterviewSessionSummary,
+  LlmModelListResult,
+  LlmProviderConfig,
+  LlmProviderInput,
+  LlmProviderPreset,
+  LlmProviderTestResult,
   MentorTurn,
   Page,
   Roadmap,
@@ -29,6 +34,9 @@ const aiKeys = {
   roadmap: (id: number) => ["ai", "roadmap", id] as const,
   interviews: ["ai", "interviews"] as const,
   interview: (id: number) => ["ai", "interview", id] as const,
+  providerPresets: ["ai", "provider-presets"] as const,
+  providers: ["ai", "providers"] as const,
+  provider: (id: number) => ["ai", "provider", id] as const,
 };
 
 /**
@@ -46,6 +54,98 @@ export function useAiStatus(): UseQueryResult<AiStatus> {
     retry: false,
   });
 }
+
+/**
+ * The user's saved LLM provider configurations, plus the preset catalogue
+ * the settings form is built from. Changing the default must also refresh
+ * the AI status, because that endpoint now resolves per user — otherwise
+ * every AI screen would keep showing the previous provider as available
+ * (or unavailable) until its cache expired.
+ */
+export function useLlmProviders(): UseQueryResult<LlmProviderConfig[]> {
+  return useQuery({
+    queryKey: aiKeys.providers,
+    queryFn: () => aiApi.providers.list(),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useLlmProviderPresets(): UseQueryResult<LlmProviderPreset[]> {
+  return useQuery({
+    queryKey: aiKeys.providerPresets,
+    queryFn: () => aiApi.providers.presets(),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+function useProviderMutation<TVariables, TData>(
+  mutationFn: (variables: TVariables) => Promise<TData>,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: aiKeys.providers });
+      void client.invalidateQueries({ queryKey: aiKeys.status });
+    },
+  });
+}
+
+export function useCreateLlmProvider() {
+  return useProviderMutation((body: LlmProviderInput) =>
+    aiApi.providers.create(body),
+  );
+}
+
+export function useUpdateLlmProvider() {
+  return useProviderMutation(
+    (args: { id: number; body: Partial<LlmProviderInput> }) =>
+      aiApi.providers.update(args.id, args.body),
+  );
+}
+
+export function useDeleteLlmProvider() {
+  return useProviderMutation((id: number) => aiApi.providers.remove(id));
+}
+
+export function useSetDefaultLlmProvider() {
+  return useProviderMutation((id: number) => aiApi.providers.setDefault(id));
+}
+
+/** Test a saved configuration; the outcome is recorded on it server-side. */
+export function useTestLlmProvider() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => aiApi.providers.testSaved(id),
+    onSuccess: (_data: LlmProviderTestResult, id: number) => {
+      void client.invalidateQueries({ queryKey: aiKeys.provider(id) });
+      void client.invalidateQueries({ queryKey: aiKeys.providers });
+    },
+  });
+}
+
+/** Test values that have not been saved yet. Nothing is persisted. */
+export function useTestLlmDraft() {
+  return useMutation({
+    mutationFn: (body: Omit<LlmProviderInput, "label" | "is_default">) =>
+      aiApi.providers.testDraft(body),
+  });
+}
+
+export function useDiscoverLlmModels() {
+  return useMutation({
+    mutationFn: (args:
+      | { savedId: number }
+      | { provider_key: string; base_url?: string | null; api_key?: string }) =>
+      "savedId" in args
+        ? aiApi.providers.savedModels(args.savedId)
+        : aiApi.providers.listModels(args),
+  });
+}
+
+export type { LlmModelListResult };
 
 /**
  * Ask the career mentor.

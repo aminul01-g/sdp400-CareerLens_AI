@@ -56,6 +56,13 @@ class AiStatusRead(BaseModel):
     model: str = ""
     features: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=lambda: ["en", "bn"])
+    #: Which provider is answering for this user: a preset key such as
+    #: ``groq``, or empty when the AI layer is off.
+    provider_key: str = ""
+    #: Where that provider came from: ``user`` (the user's saved default in
+    #: LLM settings), ``environment`` (the deployment's ``GROQ_*`` settings),
+    #: or ``none``.
+    source: str = "none"
 
 
 # ---------------------------------------------------------------------------

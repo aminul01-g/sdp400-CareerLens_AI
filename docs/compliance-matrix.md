@@ -38,7 +38,7 @@ named. Where a plan task is cited, the citation is to the task in
 | **Tailwind CSS** | Unmodified `tailwind.config.ts` + `app/globals.css`; 25 shadcn components retained byte-identically | `frontend/tailwind.config.ts`, `frontend/src/components/ui/**` | ✅ |
 | TypeScript | Next.js TypeScript config; build clean | `frontend/tsconfig.json`; `npx tsc --noEmit` → 0 errors | ✅ |
 | Python 3 | Python 3.12 | `backend/.python-version` (`3.12`); `backend/requirements.txt:1-13` (why 3.12) | ✅ |
-| **FastAPI** | `app/main.py` factory, 20 `APIRouter`s, **95 operations over 67 paths** | `backend/app/main.py:create_app`; `backend/app/api/router.py`; count from `app.openapi()` | ✅ *(exceeds the plan's estimate of 61)* |
+| **FastAPI** | `app/main.py` factory, 25 `APIRouter`s, **129 operations over 95 paths** | `backend/app/main.py:create_app`; `backend/app/api/router.py`; count from `app.openapi()` | ✅ *(exceeds the plan's estimate of 61)* |
 | **SQLAlchemy** | 2.0 `DeclarativeBase`, `Mapped[]`, `SessionLocal` | `backend/app/db/base.py`, `backend/app/db/session.py` | ✅ |
 | **Pydantic** | `schemas/` with separate Create/Update/Read per domain | `backend/app/schemas/{auth,profile,skill,project,education,job,recommendation,cv,dashboard}.py` | ✅ |
 | **JWT** authentication | PyJWT HS256, explicit `exp`, `sub`, `role` | `backend/app/core/security.py`; `test_auth.py::test_token_issued_now_is_valid_now` | ✅ |

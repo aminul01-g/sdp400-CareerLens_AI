@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from app.schemas.skill import DetectedSkillConfirmItem
 
 MAX_FILENAME = 255
 
@@ -65,6 +67,51 @@ class AchievementRead(BaseModel):
     )
 
 
+class ProfileProposalRead(BaseModel):
+    """The narrative profile fields read out of the document.
+
+    A proposal for the profile scalars (headline, bio, location, links …).
+    Blank profile fields are filled from it automatically on upload; the
+    ``POST /api/cv/{id}/apply`` endpoint can also overwrite with it.
+    ``name`` is informational only — extraction never rewrites the account
+    identity chosen at registration.
+    """
+
+    name: str | None = None
+    headline: str | None = None
+    bio: str | None = None
+    location: str | None = None
+    seniority: str | None = None
+    education_level: str | None = None
+    years_experience: int | None = None
+    links: dict[str, str] = Field(default_factory=dict)
+
+
+class EducationProposalRead(BaseModel):
+    institution: str
+    degree: str
+    field_of_study: str | None = None
+    start_year: int | None = None
+    end_year: int | None = None
+    grade: str | None = None
+
+
+class CertificationProposalRead(BaseModel):
+    name: str
+    issuer: str = "Not specified"
+    issued_on: date | None = None
+    credential_url: str | None = None
+
+
+class ProjectProposalRead(BaseModel):
+    title: str
+    description: str
+    tech_stack: list[str] = Field(default_factory=list)
+    repo_url: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+
+
 class ResumeUploadRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -78,6 +125,14 @@ class ResumeUploadRead(BaseModel):
     text_length: int | None = None
     detected_skills: list[DetectedSkill] = Field(default_factory=list)
     achievements: list[AchievementRead] = Field(default_factory=list)
+    # Everything else the document stated, re-derived from the stored text.
+    # Populated on the detail view; the list view stays light.
+    profile_proposal: ProfileProposalRead | None = None
+    profile_autofilled: list[str] = Field(default_factory=list)
+    education_proposals: list[EducationProposalRead] = Field(default_factory=list)
+    certification_proposals: list[CertificationProposalRead] = Field(default_factory=list)
+    project_proposals: list[ProjectProposalRead] = Field(default_factory=list)
+    work_history: list[WorkHistoryRead] = Field(default_factory=list)
 
 
 class WorkHistoryRead(BaseModel):
@@ -112,7 +167,72 @@ class UploadResponse(BaseModel):
     work_history: list[WorkHistoryRead] = Field(default_factory=list)
     # The quantified claims the document makes. Proposals, not facts.
     achievements: list[AchievementRead] = Field(default_factory=list)
+    # Everything else the document stated about the candidate's profile,
+    # education, certifications and projects. Blank profile fields have
+    # already been filled from ``profile_proposal`` (see
+    # ``profile_autofilled``); the rest is applied in one call to
+    # ``POST /api/cv/{id}/apply``.
+    profile_proposal: ProfileProposalRead | None = None
+    profile_autofilled: list[str] = Field(default_factory=list)
+    education_proposals: list[EducationProposalRead] = Field(default_factory=list)
+    certification_proposals: list[CertificationProposalRead] = Field(default_factory=list)
+    project_proposals: list[ProjectProposalRead] = Field(default_factory=list)
     message: str
+
+
+class CvApplyRequest(BaseModel):
+    """``POST /api/cv/{upload_id}/apply`` — import the CV into the profile.
+
+    One call applies every section the user accepted on the confirmation
+    screen: profile fields, education, certifications, projects, the staged
+    work-history rows and the detected skills. Omitting a list applies every
+    proposal in that section; sending an empty list applies none. Skills are
+    itemised exactly as in ``POST /api/skills/confirm`` so the existing
+    confirmation panel and this endpoint share one vocabulary.
+    """
+
+    profile_mode: str = Field(
+        default="fill_empty",
+        pattern="^(fill_empty|overwrite|skip)$",
+        description="fill_empty: only blank fields · overwrite: replace with the CV's · skip: leave the profile alone",
+    )
+    education_indexes: list[int] | None = None
+    certification_indexes: list[int] | None = None
+    project_indexes: list[int] | None = None
+    work_history_ids: list[int] | None = None
+    skills: list[DetectedSkillConfirmItem] = Field(default_factory=list, max_length=200)
+
+
+class CvApplyResult(BaseModel):
+    """What the import changed — per section, so the UI can say exactly that."""
+
+    profile_fields_applied: list[str] = Field(default_factory=list)
+    education_added: int = 0
+    education_skipped: int = 0
+    certifications_added: int = 0
+    certifications_skipped: int = 0
+    projects_added: int = 0
+    projects_skipped: int = 0
+    work_history_confirmed: int = 0
+    work_history_skipped: int = 0
+    skills_added: int = 0
+    skills_updated: int = 0
+    skills_skipped: int = 0
+    skills_declined: int = 0
+    skills_rejected: list[int] = Field(default_factory=list)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def total_applied(self) -> int:
+        return (
+            len(self.profile_fields_applied)
+            + self.education_added
+            + self.certifications_added
+            + self.projects_added
+            + self.work_history_confirmed
+            + self.skills_added
+            + self.skills_updated
+        )
 
 
 class ExtractedTextResponse(BaseModel):

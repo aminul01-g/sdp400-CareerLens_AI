@@ -12,7 +12,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Award, CheckCircle2, Circle, ClipboardList, FileSearch, FileText, FolderGit2,
+  Award, Briefcase, CheckCircle2, Circle, ClipboardList, FileSearch, FileText, FolderGit2,
   GraduationCap, LayoutDashboard, MessagesSquare, Route, Sparkles, Target, TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,8 +22,10 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingPage } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { JobPostingCard } from "@/features/jobs/JobPostingCard";
 import { useAiStatus } from "@/lib/hooks/use-ai";
 import { useDashboardSummary, useProfileCompleteness } from "@/lib/hooks/use-dashboard";
+import { usePostings } from "@/lib/hooks/use-postings";
 
 /** The AI workspace's four entry points, shown on the dashboard. */
 const aiTools = [
@@ -58,6 +60,7 @@ export default function DashboardPage() {
   const summary = useDashboardSummary();
   const completeness = useProfileCompleteness();
   const aiStatus = useAiStatus();
+  const latestJobs = usePostings({ sort: "match", page: 1, page_size: 3 });
 
   const aiEnabled = aiStatus.data?.enabled === true;
 
@@ -199,6 +202,24 @@ export default function DashboardPage() {
               </ul>
             </CardContent>
           </Card>
+        </section>
+      ) : null}
+
+      {(latestJobs.data?.items.length ?? 0) > 0 ? (
+        <section aria-labelledby="jobs-heading" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="jobs-heading" className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              <Briefcase className="h-4 w-4" aria-hidden="true" /> Latest job openings for you
+            </h2>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/jobs">See all jobs</Link>
+            </Button>
+          </div>
+          <div className="grid gap-3">
+            {latestJobs.data!.items.map((posting) => (
+              <JobPostingCard key={posting.id} posting={posting} />
+            ))}
+          </div>
         </section>
       ) : null}
 

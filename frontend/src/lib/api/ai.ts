@@ -8,6 +8,11 @@ import type {
   InterviewSession,
   InterviewSessionSummary,
   JobAnalysis,
+  LlmModelListResult,
+  LlmProviderConfig,
+  LlmProviderInput,
+  LlmProviderPreset,
+  LlmProviderTestResult,
   MentorAnswer,
   MentorTurn,
   Page,
@@ -27,6 +32,32 @@ import type {
  */
 export const aiApi = {
   status: () => apiFetch.get<AiStatus>("/ai/status"),
+
+  providers: {
+    presets: () => apiFetch.get<LlmProviderPreset[]>("/ai/providers/presets"),
+    list: () => apiFetch.get<LlmProviderConfig[]>("/ai/providers"),
+    create: (body: LlmProviderInput) =>
+      apiFetch.post<LlmProviderConfig>("/ai/providers", body),
+    get: (id: number) => apiFetch.get<LlmProviderConfig>(`/ai/providers/${id}`),
+    update: (
+      id: number,
+      body: Partial<LlmProviderInput> & { clear_api_key?: boolean },
+    ) => apiFetch.patch<LlmProviderConfig>(`/ai/providers/${id}`, body),
+    remove: (id: number) => apiFetch.delete<void>(`/ai/providers/${id}`),
+    setDefault: (id: number) =>
+      apiFetch.post<LlmProviderConfig>(`/ai/providers/${id}/default`),
+    testSaved: (id: number) =>
+      apiFetch.post<LlmProviderTestResult>(`/ai/providers/${id}/test`),
+    testDraft: (body: Omit<LlmProviderInput, "label" | "is_default">) =>
+      apiFetch.post<LlmProviderTestResult>("/ai/providers/test", body),
+    listModels: (body: {
+      provider_key: string;
+      base_url?: string | null;
+      api_key?: string;
+    }) => apiFetch.post<LlmModelListResult>("/ai/providers/list-models", body),
+    savedModels: (id: number) =>
+      apiFetch.post<LlmModelListResult>(`/ai/providers/${id}/models`),
+  },
 
   mentor: {
     ask: (body: {

@@ -75,6 +75,7 @@ export async function waitForPageReady(page: Page) {
 /** The pages the suite walks, in the three shells the application has. */
 export const PUBLIC_ROUTES = [
   "/",
+  "/jobs",
   "/about",
   "/features",
   "/feedback",
@@ -101,10 +102,14 @@ export const APP_ROUTES = [
   "/job-analysis",
   "/interview",
   "/resume/advice",
+  // LLM settings: reachable and accessible whether or not a provider is
+  // configured — configuring one is the point of the page.
+  "/settings",
 ];
 
 export const ADMIN_ROUTES = [
   "/admin",
+  "/admin/postings",
   "/admin/users",
   "/admin/jobs",
   "/admin/taxonomy",

@@ -105,6 +105,31 @@ def _reject_stale_session(user: User, payload: dict[str, Any]) -> None:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def get_current_user_optional(
+    db: DbSession,
+    credentials: BearerToken,
+) -> User | None:
+    """The signed-in user if a *valid* token was presented, else ``None``.
+
+    For surfaces that are public but personalised when possible — the job
+    board is the motivating case: anyone may browse, and a signed-in
+    visitor additionally sees match scores, saved state and application
+    state. An absent, malformed or expired token degrades to anonymous
+    rather than failing the page, because a stale token in a visitor's
+    browser must never turn a public listing into an error. Every write
+    still goes through :func:`get_current_user`.
+    """
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        return get_current_user(db, credentials)
+    except Exception:
+        return None
+
+
+CurrentUserOptional = Annotated[User | None, Depends(get_current_user_optional)]
+
+
 def require_active_user(user: CurrentUser) -> User:
     """Explicit "must be a usable account" gate, for readability at call sites."""
     if not user.is_active:  # pragma: no cover - get_current_user already checks

@@ -45,6 +45,7 @@ TABLE_PURPOSE: dict[str, str] = {
     "learning_roadmap_task": "One task in a plan, with the learner's progress on it.",
     "interview_session": "A mock interview, with the rubric that was in force.",
     "interview_exchange": "One question, the answer, and the feedback that followed.",
+    "llm_provider_config": "A user-saved LLM provider connection. The API key is AES-256-GCM ciphertext, never plain text.",
     "feedback": "Optional. Not one of the proposal's nine modules.",
 }
 

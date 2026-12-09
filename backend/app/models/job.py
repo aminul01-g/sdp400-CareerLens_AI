@@ -35,6 +35,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin
 
 if TYPE_CHECKING:  # pragma: no cover
+    from app.models.job_posting import JobPosting
     from app.models.recommendation import RecommendationResult
     from app.models.skill import Skill
 
@@ -76,6 +77,12 @@ class JobRole(Base, TimestampMixin):
         back_populates="job_role", cascade="all, delete-orphan", passive_deletes=True
     )
     results: Mapped[list[RecommendationResult]] = relationship(
+        back_populates="job_role", passive_deletes=True
+    )
+    # Live vacancies mapped to this archetype. ``passive_deletes`` with the
+    # FK's ON DELETE SET NULL: deleting a role unlinks its postings, it does
+    # not delete them (see models/job_posting.py).
+    job_postings: Mapped[list[JobPosting]] = relationship(
         back_populates="job_role", passive_deletes=True
     )
 

@@ -77,6 +77,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "drafts and asks, and never decides.",
         [
             "/api/ai/status",
+            "/api/ai/providers",
+            "/api/ai/providers/presets",
+            "/api/ai/providers/test",
+            "/api/ai/providers/list-models",
+            "/api/ai/providers/{config_id}",
+            "/api/ai/providers/{config_id}/default",
+            "/api/ai/providers/{config_id}/test",
+            "/api/ai/providers/{config_id}/models",
             "/api/ai/mentor/ask",
             "/api/ai/roadmaps",
             "/api/ai/roadmaps/{roadmap_id}",
@@ -95,6 +103,15 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["/api/jobs", "/api/jobs/families"],
     ),
     (
+        "Job postings",
+        "Real vacancies an administrator has published, layered over the job-role "
+        "knowledge base. Browsing is public (signed-in visitors also get match "
+        "scores and saved/applied flags); saving, applying and view-tracking "
+        "require a bearer token, shown per operation below. Draft and archived "
+        "postings are 404 on the public routes.",
+        ["/api/postings"],
+    ),
+    (
         "Dashboard",
         "Real aggregates computed from the database, never a hard-coded figure.",
         ["/api/dashboard/summary", "/api/dashboard/completeness"],
@@ -107,7 +124,7 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Admin",
         "Requires the `admin` role. A normal user gets 403, not 404.",
-        ["/api/admin/overview", "/api/admin/users", "/api/admin/jobs", "/api/admin/taxonomy",
+        ["/api/admin/overview", "/api/admin/users", "/api/admin/jobs", "/api/admin/postings", "/api/admin/taxonomy",
          "/api/admin/evaluation", "/api/admin/feedback", "/api/admin/health",
          "/api/admin/audit"],
     ),

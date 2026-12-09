@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentUser
+from app.api.deps import CurrentUser, DbSession
 from app.schemas.ai import AiStatusRead
-from app.services import groq_service
+from app.services import llm_provider_service
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -32,14 +32,18 @@ FEATURES = (
     response_model=AiStatusRead,
     summary="Whether the AI layer is available on this deployment",
 )
-def ai_status(user: CurrentUser) -> AiStatusRead:
-    """The provider's availability, and which model is answering.
+def ai_status(db: DbSession, user: CurrentUser) -> AiStatusRead:
+    """The provider's availability, and which model is answering for this user.
 
-    Never the API key. The response is safe to show to a browser.
+    Resolution is per user: their saved default provider in LLM settings
+    wins, and the deployment's environment provider is the fallback. Never
+    the API key. The response is safe to show to a browser.
     """
-    status = groq_service.provider_status()
+    status = llm_provider_service.provider_status_for(db, user)
     return AiStatusRead(
         enabled=bool(status["enabled"]),
         model=str(status["model"]),
         features=list(FEATURES) if status["enabled"] else [],
+        provider_key=str(status.get("provider_key") or ""),
+        source=str(status.get("source") or "none"),
     )

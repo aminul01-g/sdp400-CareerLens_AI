@@ -50,7 +50,12 @@ from app.schemas.ai import (
     RoadmapTaskUpdate,
 )
 from app.schemas.llm import RoadmapPlanOutput
-from app.services import ai_context_service, groq_service, skill_service
+from app.services import (
+    ai_context_service,
+    groq_service,
+    llm_provider_service,
+    skill_service,
+)
 
 logger = logging.getLogger("app.services.roadmap")
 
@@ -175,7 +180,9 @@ def generate(
     request: RoadmapGenerateRequest,
 ) -> RoadmapRead:
     """Build a plan for one role and save it."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     role, _spec, report = ai_context_service.gap_report(db, user, request.job_role_id)
     facts = ai_context_service.build_facts(db, user, job_role_id=request.job_role_id)
 
@@ -217,6 +224,7 @@ def generate(
     plan = groq_service.run_structured(
         messages,
         RoadmapPlanOutput,
+        provider=provider,
         schema_name="learning_roadmap",
         reasoning_effort="medium",
         max_completion_tokens=6000,
@@ -246,7 +254,7 @@ def generate(
         duration_weeks=request.duration_weeks,
         language=language,
         plan=document,
-        generated_by=f"groq:{groq_service.provider_status().get('model', '')}",
+        generated_by=provider.generated_by,
         gap_skills=sorted(gap_slugs),
     )
     db.add(roadmap)

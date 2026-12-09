@@ -85,13 +85,62 @@ def test_no_raw_http_call_happens_outside_the_one_client() -> None:
 
 
 def test_the_api_key_is_never_returned_by_any_route() -> None:
-    """A response that carries the credential is a leak, whatever the route."""
+    """A response that carries the credential is a leak, whatever the route.
+
+    User-supplied provider keys are received on write-only request fields
+    (``writeOnly: true``) — that is the feature — so the check is scoped to
+    what it always meant: no *response* schema may carry the credential, and
+    every request field that does must be marked write-only so generated
+    clients cannot treat it as readable.
+    """
     from app.main import create_app
 
     schema = create_app().openapi()
     text = str(schema).lower()
     assert "groq_api_key" not in text
-    assert "api_key" not in text
+
+    components = schema.get("components", {}).get("schemas", {})
+
+    def _ref_name(node: object) -> str:
+        if isinstance(node, dict) and "$ref" in node:
+            return str(node["$ref"]).rsplit("/", 1)[-1]
+        return ""
+
+    response_schema_names: set[str] = set()
+    for operations in schema.get("paths", {}).values():
+        for operation in operations.values():
+            if not isinstance(operation, dict):
+                continue
+            for response in (operation.get("responses") or {}).values():
+                content = (response.get("content") or {}).get("application/json") or {}
+                name = _ref_name(content.get("schema") or {})
+                if name:
+                    response_schema_names.add(name)
+                # Array[item] responses reference the item schema.
+                items = (content.get("schema") or {}).get("items") or {}
+                item_name = _ref_name(items)
+                if item_name:
+                    response_schema_names.add(item_name)
+
+    for name in response_schema_names:
+        properties = components.get(name, {}).get("properties", {})
+        assert "api_key" not in properties, f"response schema {name} carries api_key"
+
+    # Every api_key property anywhere in the published schema is a write-only
+    # request field. If one appears without writeOnly, this fails.
+    def _walk(node: object) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "api_key" and isinstance(value, dict):
+                    assert value.get("writeOnly") is True, (
+                        "api_key appears in the schema without writeOnly: true"
+                    )
+                _walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                _walk(item)
+
+    _walk(schema)
 
 
 def test_the_api_key_is_read_only_in_one_place() -> None:

@@ -4,7 +4,7 @@ Base URL in production: `https://<api-host>`
 Local: `http://localhost:8000`  
 Interactive schema: `/docs` (Swagger UI), `/redoc`, `/openapi.json`
 
-**67 paths, 95 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
+**95 paths, 129 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
 
 ## Conventions
 
@@ -486,6 +486,16 @@ Delete an upload and the stored file
 
 Removes the row **and** the file on disk.
 
+#### `POST /api/cv/{upload_id}/apply`
+
+Import everything accepted from this CV into the profile
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+Apply the confirmation screen's selections in one call.
+
 #### `GET /api/cv/{upload_id}/text`
 
 The extracted plain text
@@ -666,6 +676,114 @@ Ask the career assistant a question
 
 Answer one question, grounded in the user's verified record.
 
+#### `GET /api/ai/providers`
+
+List your saved LLM provider configurations
+
+- Auth: bearer token
+- Success: `200`
+
+Your configurations, default first.
+
+#### `POST /api/ai/providers`
+
+Save a new LLM provider configuration
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `422`
+
+Save a provider, base URL, model and (encrypted) API key.
+
+#### `POST /api/ai/providers/list-models`
+
+List the models a provider endpoint advertises
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+Discover model ids from an unsaved configuration.
+
+#### `GET /api/ai/providers/presets`
+
+The LLM providers a user can connect
+
+- Auth: public
+- Success: `200`
+
+Provider presets: labels, default base URLs and suggested models.
+
+#### `POST /api/ai/providers/test`
+
+Test a provider configuration before saving it
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+Reach the endpoint and ask the model to answer, without saving.
+
+#### `GET /api/ai/providers/{config_id}`
+
+One saved provider configuration
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+One configuration. Never carries the API key.
+
+#### `PATCH /api/ai/providers/{config_id}`
+
+Update a saved provider configuration
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+Amend a configuration. An empty api_key keeps the stored key.
+
+#### `DELETE /api/ai/providers/{config_id}`
+
+Delete a saved provider configuration
+
+- Auth: bearer token
+- Success: `204`
+- Errors: `404, 422`
+
+Remove a configuration, deleting its stored credential with it.
+
+#### `POST /api/ai/providers/{config_id}/default`
+
+Make a configuration the default provider
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+The default is the configuration every AI feature uses for this user.
+
+#### `POST /api/ai/providers/{config_id}/models`
+
+List the models of a saved configuration
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+Discover model ids using the stored credential.
+
+#### `POST /api/ai/providers/{config_id}/test`
+
+Test a saved provider configuration
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+Test a saved configuration and record the outcome on it.
+
 #### `GET /api/ai/roadmaps`
 
 The user's saved learning plans
@@ -724,7 +842,7 @@ Whether the AI layer is available on this deployment
 - Auth: bearer token
 - Success: `200`
 
-The provider's availability, and which model is answering.
+The provider's availability, and which model is answering for this user.
 
 ### Job roles (public)
 
@@ -755,6 +873,99 @@ Get Job
 - Errors: `404, 422`
 
 Includes the weighted skill set, so a user can see what a role asks for.
+
+### Job postings
+
+Real vacancies an administrator has published, layered over the job-role knowledge base. Browsing is public (signed-in visitors also get match scores and saved/applied flags); saving, applying and view-tracking require a bearer token, shown per operation below. Draft and archived postings are 404 on the public routes.
+
+#### `GET /api/postings`
+
+Browse published job postings
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `q, category, location, company, employment_type, workplace_type, seniority, job_role_id, min_salary, featured_only, posted_within_days, sort, page, page_size`
+
+#### `GET /api/postings/applications`
+
+The caller's applications
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `page, page_size`
+
+#### `POST /api/postings/applications/{application_id}/withdraw`
+
+Withdraw one of the caller's applications
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+#### `GET /api/postings/facets`
+
+Filter facets with live counts
+
+- Auth: public
+- Success: `200`
+
+#### `GET /api/postings/recent`
+
+Recently viewed live postings
+
+- Auth: bearer token
+- Success: `200`
+
+#### `GET /api/postings/saved`
+
+The caller's saved jobs, newest first
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `page, page_size`
+
+#### `GET /api/postings/{posting_id}`
+
+Get Posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `POST /api/postings/{posting_id}/apply`
+
+Apply — externally (returns the employer's URL) or internally
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `404, 409, 422`
+
+#### `POST /api/postings/{posting_id}/save`
+
+Toggle a bookmark on this posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+#### `GET /api/postings/{posting_id}/similar`
+
+Other live openings in the same category/company/role
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+#### `POST /api/postings/{posting_id}/view`
+
+Record that the caller viewed this posting
+
+- Auth: bearer token
+- Success: `204`
+- Errors: `422`
 
 ### Dashboard
 
@@ -886,6 +1097,96 @@ Real system aggregates
 
 - Auth: bearer token
 - Success: `200`
+
+#### `GET /api/admin/postings`
+
+Every posting, any status, with engagement counts
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `q, status, category, company, featured_only, page, page_size`
+
+#### `POST /api/admin/postings`
+
+Create a draft posting
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `422`
+
+#### `PATCH /api/admin/postings/applications/{application_id}`
+
+Move an application along the hiring pipeline
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+#### `GET /api/admin/postings/{posting_id}`
+
+Get Posting Admin
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `PATCH /api/admin/postings/{posting_id}`
+
+Update Posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `DELETE /api/admin/postings/{posting_id}`
+
+Delete a posting with no applications
+
+- Auth: bearer token
+- Success: `204`
+- Errors: `404, 409, 422`
+
+#### `GET /api/admin/postings/{posting_id}/applications`
+
+Applications received for one posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `page, page_size`
+
+#### `POST /api/admin/postings/{posting_id}/archive`
+
+Archive a posting (hidden everywhere except admin)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+#### `POST /api/admin/postings/{posting_id}/close`
+
+Close a posting (visible with a closed badge, no longer applyable)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+
+#### `POST /api/admin/postings/{posting_id}/publish`
+
+Publish a draft/closed/archived posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `POST /api/admin/postings/{posting_id}/unpublish`
+
+Return a posting to draft (hidden from the board)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
 
 #### `GET /api/admin/taxonomy`
 

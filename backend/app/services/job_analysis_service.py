@@ -48,6 +48,7 @@ from app.schemas.llm import JobAnalysisOutput
 from app.services import (
     ai_context_service,
     groq_service,
+    llm_provider_service,
     recommendation_service,
     skill_service,
 )
@@ -213,7 +214,9 @@ def analyse(
     request: JobAnalysisRequest,
 ) -> JobAnalysisRead:
     """Read a job description and say how the user stands against it."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     description = request.job_description.strip()
     if len(description) < MIN_DESCRIPTION_CHARS:
         raise UnprocessableError(
@@ -230,6 +233,7 @@ def analyse(
     analysis = groq_service.run_structured(
         messages,
         JobAnalysisOutput,
+        provider=provider,
         schema_name="job_analysis",
         reasoning_effort="medium",
         max_completion_tokens=4000,
@@ -323,7 +327,7 @@ def analyse(
     return JobAnalysisRead(
         role_title=analysis.role_title,
         summary=analysis.summary,
-        generated_by=f"groq:{groq_service.provider_status().get('model', '')}",
+        generated_by=provider.generated_by,
         language=language,
         coverage=round(coverage, 6),
         coverage_pct=round(coverage * 100, 1),

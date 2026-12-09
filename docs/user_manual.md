@@ -129,8 +129,13 @@ What happens:
 1. The file is checked — size, extension, and that it is really the format it
    claims to be.
 2. The text is extracted and split into sections.
-3. Skills are **proposed**, not applied.
-4. **You review the list and choose what to accept.**
+3. Profile fields that are still blank — headline, bio, location, links,
+   seniority, education level, years of experience — are **filled in for you**
+   from the document. Anything you already typed is never overwritten.
+4. Skills, roles, education, certifications and projects are **proposed**,
+   not applied.
+5. **You review everything and choose what to accept**, then import it all in
+   one click. You do not need to re-type your profile by hand.
 
 This last step matters. The extractor is a phrase matcher: it can find a skill
 named in passing, or miss one written as an abbreviation. **Read the proposals
@@ -144,9 +149,17 @@ It does now know the sections, so each proposal is labelled:
   may be your work or your employer's; treat it with more caution.
 
 If your CV has an **Experience** section, the roles in it are read as well and
-proposed as work-history entries, with their dates. Those are proposals too:
-confirm them on your **Profile** page and they will count towards your
-experience.
+proposed as work-history entries, with their dates and job titles. Tick the
+ones that are right and they are imported with everything else; confirmed
+roles count towards your experience.
+
+The same applies to your **Education**, **Certifications** and **Projects**
+sections: each entry the document states is shown with a checkbox (projects
+carry the technologies their description names as their tech stack), and the
+checked ones become real records on the matching pages. Importing twice is
+safe — entries you already have are skipped, not duplicated. If the summary
+and the job dates disagree about your years of experience, the dated roles
+win, because they are the evidence.
 
 The quantified claims in your CV are read as well. A sentence with a number in
 it — "reduced query time by 80%", "saved $2M a month", "handled 12,000

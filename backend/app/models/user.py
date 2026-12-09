@@ -25,6 +25,8 @@ from app.db.base import Base, TimestampMixin
 if TYPE_CHECKING:  # pragma: no cover
     from app.models.education import Certification, EducationRecord
     from app.models.interview import InterviewSession
+    from app.models.job_posting import JobApplication, JobView, SavedJob
+    from app.models.llm_provider import LlmProviderConfig
     from app.models.profile import Profile
     from app.models.project import Project
     from app.models.recommendation import RecommendationRun
@@ -124,6 +126,24 @@ class User(Base, TimestampMixin):
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
     interview_sessions: Mapped[list[InterviewSession]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    # Saved LLM provider connections, API keys included. Cascading with the
+    # account is the point: deleting the account must delete the stored
+    # credentials with it, in the same statement.
+    llm_provider_configs: Mapped[list[LlmProviderConfig]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    # Job-board engagement. Cascades with the account like everything else:
+    # deleting a user must not leave their applications behind as orphans
+    # pointing at a posting an administrator can no longer attribute.
+    saved_jobs: Mapped[list[SavedJob]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    job_applications: Mapped[list[JobApplication]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    job_views: Mapped[list[JobView]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.config import get_settings
 from app.core.exceptions import FeatureDisabledError
 from app.ml.types import RoleSpec
 from app.schemas.gap import (
@@ -16,7 +15,7 @@ from app.schemas.gap import (
     TierCounts,
 )
 from app.schemas.recommendation import LearningPathResponse, LearningPathStep
-from app.services import recommendation_service
+from app.services import llm_provider_service, recommendation_service
 
 router = APIRouter(prefix="/skill-gap", tags=["skill-gap"])
 
@@ -78,7 +77,9 @@ def skill_gap(job_role_id: int, db: DbSession, user: CurrentUser) -> SkillGapRes
             for m in report.missing
         ],
         tiers=tiers,
-        learning_path_available=get_settings().groq_is_configured,
+        learning_path_available=(
+            llm_provider_service.resolve_provider(db, user) is not None
+        ),
         declared_coverage=round(report.declared_coverage, 6),
         signal_coverage=round(report.signal_coverage, 6),
         level_fit=round(report.level_fit, 4),
@@ -100,11 +101,12 @@ def learning_path(job_role_id: int, db: DbSession, user: CurrentUser) -> Learnin
     only configuration used in evaluation — this endpoint is simply unavailable
     and every other endpoint is unaffected.
     """
-    settings = get_settings()
-    if not settings.groq_is_configured:
+    provider = llm_provider_service.resolve_provider(db, user)
+    if provider is None or not provider.is_usable:
         raise FeatureDisabledError(
             "The learning-path feature is disabled. It is optional: the skill-gap "
-            "report above is complete without it. Set GROQ_API_KEY to enable it."
+            "report above is complete without it. Add a provider in LLM "
+            "settings, or set GROQ_API_KEY on this deployment, to enable it."
         )
 
     from app.ml.learning_path import build_learning_path
@@ -121,15 +123,15 @@ def learning_path(job_role_id: int, db: DbSession, user: CurrentUser) -> Learnin
     )
     # Credentials are passed in as plain arguments so app/ml stays free of any
     # application-configuration import. The values come from the shared
-    # provider resolution, so GROQ_API_KEY works here exactly as it does
-    # everywhere else.
+    # provider resolution — the user's saved default when they have one, the
+    # deployment's GROQ_* settings otherwise.
     steps, generated_by = build_learning_path(
         spec,
         report,
-        api_key=settings.provider_api_key,
-        model=settings.provider_model,
-        base_url=settings.provider_base_url,
-        timeout=settings.provider_timeout_seconds,
+        api_key=provider.api_key,
+        model=provider.model,
+        base_url=provider.base_url,
+        timeout=provider.timeout_seconds,
     )
     return LearningPathResponse(
         job_role_id=role.id,

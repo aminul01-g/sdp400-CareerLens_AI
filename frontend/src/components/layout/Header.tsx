@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 /** Authenticated navigation. Every entry is a route that exists. */
 const userNavLinks = [
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/jobs", label: "Jobs" },
   { href: "/profile", label: "Profile" },
   { href: "/skills", label: "Skills" },
   { href: "/projects", label: "Projects" },
@@ -47,11 +48,13 @@ const userNavLinks = [
   // already carries ten links and swaps them for the admin links on the wide
   // layout; the AI screens carry their own sub-navigation.
   { href: "/mentor", label: "AI Assistant" },
+  { href: "/settings", label: "LLM Settings" },
   { href: "/feedback", label: "Feedback" },
 ] as const;
 
 const adminNavLinks = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/postings", label: "Job Postings" },
   { href: "/admin/jobs", label: "Job Roles" },
   { href: "/admin/taxonomy", label: "Taxonomy" },
   { href: "/admin/users", label: "Users" },
@@ -61,6 +64,7 @@ const adminNavLinks = [
 ] as const;
 
 const publicNavLinks = [
+  { href: "/jobs", label: "Jobs" },
   { href: "/features", label: "Features" },
   { href: "/about", label: "About" },
 ] as const;
@@ -184,6 +188,9 @@ export function Header() {
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/skills">My skills</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings">LLM settings</Link>
                   </DropdownMenuItem>
                   {isAdmin ? (
                     <DropdownMenuItem asChild>

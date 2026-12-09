@@ -5,12 +5,15 @@ tells you which of 100 job roles you are a credible candidate for, shows you the
 arithmetic behind every percentage, and tells you exactly which skills stand
 between you and each one.
 
-An optional **AI career assistant**, powered by Groq, sits on top of that: a
-conversational mentor, four- and six-week learning roadmaps with a portfolio
-project, a job-description analyser, a truthful CV advisor and a mock interview
-with a visible rubric. The assistant explains and sequences; the engine still
-decides every number. It is off unless you give it an API key, and nothing in
-the core needs it.
+An optional **AI career assistant** sits on top of that: a conversational
+mentor, four- and six-week learning roadmaps with a portfolio project, a
+job-description analyser, a truthful CV advisor and a mock interview with a
+visible rubric. The assistant explains and sequences; the engine still
+decides every number. It is off unless a provider is configured — either by
+the deployment (`GROQ_API_KEY`) or by each user in **LLM settings**, where
+they can bring their own Groq, OpenAI, OpenRouter, Together, DeepSeek, local
+Ollama or any other OpenAI-compatible endpoint, test the connection, and
+pick their default model. Nothing in the core needs a provider.
 
 Built for SDP400. Runs entirely on your machine with `docker compose up`.
 
@@ -30,6 +33,7 @@ Built for SDP400. Runs entirely on your machine with `docker compose up`.
 | **Operational** | Rate limiting, email verification, password reset and a full audit log |
 | **Evaluation** | 26 hand-labelled profiles; top-3 hit rate 1.000 against a committed threshold of 0.75 |
 | **AI career assistant** *(optional)* | A mentor that answers from your own record, learning roadmaps with a portfolio project, a job-description analyser, a CV advisor and a mock interview — in **English or Bangla** |
+| **Job board** | Real vacancies (`/jobs`) layered over the roles: search, filters, salary, deadlines, external Apply with a leaving-CareerLens confirmation, internal applications with a hiring pipeline, saved jobs and recently viewed — each linked posting shows its explainable engine match |
 | **No trained model** | A formula, chosen so every number in the UI can be checked by hand |
 
 ### The AI assistant, and what it is not
@@ -69,6 +73,7 @@ docker compose run --rm api alembic upgrade head
 docker compose run --rm api python -m scripts.seed_taxonomy
 docker compose run --rm api python -m scripts.seed_job_roles
 docker compose run --rm api python -m scripts.seed_admin
+docker compose run --rm api python -m scripts.seed_job_postings   # optional: 8 sample vacancies
 
 # 2. Frontend, in another terminal
 cd frontend && npm install
@@ -86,6 +91,15 @@ GROQ_MODEL=openai/gpt-oss-120b    # a Groq model with structured-output support
 
 Nothing else changes. Without the key the AI screens explain that they are
 unavailable and everything else keeps working.
+
+Individual users can instead connect their own provider in the app under
+**LLM settings** (`/settings`): choose a provider, paste a base URL and API
+key, optionally fetch the provider's model list, test the connection, and
+save. The saved default is used for that user's AI features and overrides
+the deployment environment provider; keys are encrypted at rest
+(AES-256-GCM, key derived from `LLM_ENCRYPTION_KEY` or `JWT_SECRET_KEY`)
+and are never returned by the API. With no saved provider, behaviour is
+exactly as above.
 
 | | |
 |---|---|
@@ -106,7 +120,7 @@ If you are **not** using Docker, see [`docs/tutorials.md`](docs/tutorials.md#1-s
 
 ```bash
 cd backend
-python -m pytest                      # 849 tests
+python -m pytest                      # 912 tests
 python -m app.ml.evaluation --check   # the evaluation, as a gate
 cd .. && python scripts/verify_compliance.py
 cd frontend && npm run build && npx eslint .
@@ -141,6 +155,7 @@ should not contain an administrator's password.
 | [`docs/erd.md`](docs/erd.md) | Data model — **generated** from the live database |
 | [`docs/user_manual.md`](docs/user_manual.md) | Using the product, and troubleshooting it |
 | [`docs/tutorials.md`](docs/tutorials.md) | Task-oriented: add a skill, add a role, add an endpoint, add a screen |
+| [`docs/job-postings.md`](docs/job-postings.md) | The vacancy board: lifecycle, external vs internal applications, explainable posting match |
 | [`docs/evaluation_report.md`](docs/evaluation_report.md) | How good the engine is, and how that number should be read |
 | [`docs/limitations.md`](docs/limitations.md) | **What this cannot do** — and what it used not to be able to do |
 | [`docs/proficiency-rubric.md`](docs/proficiency-rubric.md) | What a proficiency number means, written down |
@@ -167,7 +182,7 @@ backend/
     core/           Settings, security, logging
   data/             skills_taxonomy.json, job_roles.json — the knowledge base
   alembic/          Migrations
-  tests/            38 files, 692 tests
+  tests/            tests/
 frontend/
   app/              Next.js App Router: (public), (app), (admin)
   src/              components, hooks, lib/api, middleware
@@ -200,7 +215,7 @@ at the top of `backend/requirements.txt`.
 
 ## Engineering
 
-- **849 tests**, ruff and mypy clean.
+- **912 tests**, ruff and mypy clean.
 - **47 browser tests** (Playwright + axe) over the live application — 46 pass;
   the administrator spec is skipped unless `E2E_ADMIN_PASSWORD` is set.
 - **Determinism** is a stated acceptance criterion: the same input gives the same

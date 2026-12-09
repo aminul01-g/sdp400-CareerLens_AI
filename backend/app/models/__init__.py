@@ -15,6 +15,19 @@ from app.models.education import Certification, EducationRecord
 from app.models.feedback import Feedback
 from app.models.interview import InterviewExchange, InterviewSession
 from app.models.job import JobRole, JobRoleSkill
+from app.models.job_posting import (
+    ApplicationMethod,
+    ApplicationStatus,
+    EmploymentType,
+    JobApplication,
+    JobPosting,
+    JobView,
+    PostingStatus,
+    SalaryPeriod,
+    SavedJob,
+    WorkplaceType,
+)
+from app.models.llm_provider import LlmProviderConfig
 from app.models.profile import Profile
 from app.models.project import Project
 from app.models.rate_limit_event import RateLimitEvent
@@ -32,19 +45,27 @@ from app.models.work_history import WorkHistory, WorkHistorySource
 
 __all__ = [
     "SKILL_CATEGORIES",
+    "ApplicationMethod",
+    "ApplicationStatus",
     "AuditLog",
     "AuthToken",
     "Base",
     "Certification",
     "EducationRecord",
+    "EmploymentType",
     "Feedback",
     "FeedbackAction",
     "InterviewExchange",
     "InterviewSession",
+    "JobApplication",
+    "JobPosting",
     "JobRole",
     "JobRoleSkill",
+    "JobView",
     "LearningRoadmap",
     "LearningRoadmapTask",
+    "LlmProviderConfig",
+    "PostingStatus",
     "Profile",
     "Project",
     "RateLimitEvent",
@@ -53,6 +74,8 @@ __all__ = [
     "RecommendationRun",
     "ResumeDetectedSkill",
     "ResumeUpload",
+    "SalaryPeriod",
+    "SavedJob",
     "Skill",
     "SkillAlias",
     "SkillSource",
@@ -62,6 +85,7 @@ __all__ = [
     "UserSkill",
     "WorkHistory",
     "WorkHistorySource",
+    "WorkplaceType",
 ]
 
 #: The 14-table core from proposal section 6.1, plus the extras that are not
@@ -70,5 +94,7 @@ __all__ = [
 #: (alembic/versions/0009_rate_limit_event.py), which makes the rate limit a
 #: deployment-wide limit rather than a per-process one.
 CORE_TABLE_COUNT = 14
-TOTAL_TABLE_COUNT = 24
+# 29 = 25 + job_posting, saved_job, job_application, job_view
+# (0015_job_postings.py).
+TOTAL_TABLE_COUNT = 29
 

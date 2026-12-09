@@ -213,23 +213,12 @@ def _is_retryable(error: Exception) -> bool:
     )
 
 
-def _post(
-    endpoint: str,
-    payload: dict[str, Any],
-    headers: dict[str, str],
-    timeout: int,
-) -> dict[str, Any]:
-    """One HTTPS POST. Returns the parsed body.
+def _send(request: urllib.request.Request, timeout: int) -> dict[str, Any]:
+    """Send one prepared request and return the parsed body.
 
     The provider's response body is read but never logged and never returned
-    to a client; it is parsed here and reduced to the assistant's text.
+    to a client; it is parsed here and reduced to what the caller needs.
     """
-    request = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
@@ -260,6 +249,54 @@ def _post(
     if not isinstance(body, dict):
         raise GroqInvalidResponseError("provider response was not a JSON object")
     return body
+
+
+def _post(
+    endpoint: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout: int,
+) -> dict[str, Any]:
+    """One HTTPS POST. Returns the parsed body."""
+    request = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    return _send(request, timeout)
+
+
+def list_models(
+    *,
+    api_key: str = "",
+    base_url: str = "https://api.groq.com/openai/v1",
+    timeout: int = 15,
+) -> list[str]:
+    """The model ids an OpenAI-compatible endpoint advertises (``GET /models``).
+
+    One attempt, no retry: this backs a connection test and a model picker,
+    where an immediate, legible failure is worth more than persistence.
+    Keyless local endpoints (Ollama and friends) simply omit the credential.
+    The response body is reduced to the list of id strings here; nothing else
+    from it is kept.
+    """
+    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    if api_key.strip():
+        headers["Authorization"] = f"Bearer {api_key}"
+    endpoint = f"{base_url.rstrip('/')}/models"
+    request = urllib.request.Request(endpoint, headers=headers, method="GET")
+    body = _send(request, timeout)
+    data = body.get("data")
+    if not isinstance(data, list):
+        raise GroqInvalidResponseError("provider response had no models list")
+    models: list[str] = []
+    for entry in data:
+        if isinstance(entry, dict):
+            model_id = entry.get("id")
+            if isinstance(model_id, str) and model_id.strip():
+                models.append(model_id.strip())
+    return models
 
 
 def complete(

@@ -316,6 +316,9 @@ function RecommendationCard({
           <Button asChild variant="outline" size="sm">
             <Link href={`/skill-gap?role=${role.job_role_id}`}>Skill gap</Link>
           </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/jobs?role=${role.job_role_id}`}>Live openings for this role</Link>
+          </Button>
 
           <div className="ml-auto flex items-center gap-2">
             <Button

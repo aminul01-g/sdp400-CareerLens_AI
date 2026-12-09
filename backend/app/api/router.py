@@ -20,7 +20,9 @@ from app.api.routes import (
     feedback,
     interview,
     job_analysis,
+    job_postings,
     jobs,
+    llm_providers,
     mentor,
     profile,
     projects,
@@ -42,6 +44,11 @@ api_router.include_router(certifications.router)
 # jobs.py mounts two routers on related prefixes: public read and admin write.
 api_router.include_router(jobs.public_router)
 api_router.include_router(jobs.admin_router)
+# Job postings: member literals (/saved, /applications) must register before
+# the public /postings/{id} capture, or "saved" is parsed as an id.
+api_router.include_router(job_postings.member_router)
+api_router.include_router(job_postings.public_router)
+api_router.include_router(job_postings.admin_router)
 api_router.include_router(cv.router)
 api_router.include_router(recommendations.router)
 api_router.include_router(skill_gap.router)
@@ -51,6 +58,7 @@ api_router.include_router(feedback.router)
 # The AI layer. Every route here answers 503 when the provider is not
 # configured, and none of them is on the path of any core feature.
 api_router.include_router(ai.router)
+api_router.include_router(llm_providers.router)
 api_router.include_router(mentor.router)
 api_router.include_router(roadmap.router)
 api_router.include_router(job_analysis.router)

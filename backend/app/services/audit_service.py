@@ -49,13 +49,37 @@ ACTIONS: frozenset[str] = frozenset(
         "taxonomy.skill_created",
         "taxonomy.skill_updated",
         "taxonomy.skill_deleted",
+        "job_posting.created",
+        "job_posting.updated",
+        "job_posting.deleted",
+        "job_posting.status_changed",
+        "job_application.submitted",
+        "job_application.withdrawn",
+        "job_application.status_changed",
         "recommendation.feedback_recorded",
+        # LLM provider connections. The ``changes`` payload for these never
+        # carries a credential -- only provider, model, base URL and whether
+        # a key is stored (see llm_provider_service).
+        "llm_provider.created",
+        "llm_provider.updated",
+        "llm_provider.deleted",
+        "llm_provider.default_changed",
     }
 )
 
 #: The kinds of thing an action can be performed on.
 ENTITY_TYPES: frozenset[str] = frozenset(
-    {"auth", "user", "job_role", "taxonomy", "recommendation", "profile"}
+    {
+        "auth",
+        "user",
+        "job_role",
+        "taxonomy",
+        "recommendation",
+        "profile",
+        "llm_provider",
+        "job_posting",
+        "job_application",
+    }
 )
 
 

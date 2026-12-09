@@ -12,7 +12,7 @@
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, ClipboardList, FileSearch, MessagesSquare, Route } from "lucide-react";
+import { Bot, ClipboardList, FileSearch, MessagesSquare, Route, Settings } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,7 @@ const links = [
   { href: "/job-analysis", label: "Job analysis", icon: FileSearch },
   { href: "/interview", label: "Interview", icon: ClipboardList },
   { href: "/resume/advice", label: "CV advice", icon: Bot },
+  { href: "/settings", label: "LLM settings", icon: Settings },
 ] as const;
 
 export function AiToolsNav() {
