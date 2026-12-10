@@ -1,6 +1,8 @@
 import { API_BASE_URL, ApiError, TOKEN_KEY } from "./config";
 import { apiFetch } from "./client";
-import type { CvApplyPayload, CvApplyResult, ResumeUpload, UploadResponse } from "./types";
+import type {
+  AtsReport, CvApplyPayload, CvApplyResult, ResumeUpload, UploadResponse,
+} from "./types";
 
 export const cvApi = {
   upload: (file: File, onProgress?: (fraction: number) => void) =>
@@ -46,5 +48,6 @@ export const cvApi = {
   apply: (id: number, payload: CvApplyPayload) =>
     apiFetch.post<CvApplyResult>(`/cv/${id}/apply`, payload),
   text: (id: number) => apiFetch.get<{ text: string; text_length: number }>(`/cv/${id}/text`),
+  atsReport: (id: number) => apiFetch.get<AtsReport>(`/cv/${id}/ats-report`),
   remove: (id: number) => apiFetch.delete<void>(`/cv/${id}`),
 };

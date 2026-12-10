@@ -269,6 +269,29 @@ export interface ProjectProposal {
   end_date: string | null;
 }
 
+export interface AtsCheck {
+  key: string;
+  label: string;
+  category: string;
+  status: "pass" | "warn" | "fail" | string;
+  detail: string;
+}
+
+export interface AtsCategory {
+  name: string;
+  score_pct: number;
+}
+
+/** Deterministic readability report over the extracted CV text. */
+export interface AtsReport {
+  score_pct: number;
+  band: string;
+  word_count: number;
+  quantified_results: number;
+  categories: AtsCategory[];
+  checks: AtsCheck[];
+}
+
 export interface ResumeUpload {
   id: number;
   original_filename: string;
@@ -287,6 +310,7 @@ export interface ResumeUpload {
   certification_proposals?: CertificationProposal[];
   project_proposals?: ProjectProposal[];
   work_history?: WorkHistoryEntry[];
+  ats_report?: AtsReport | null;
 }
 
 export interface UploadResponse {
@@ -309,6 +333,7 @@ export interface UploadResponse {
   education_proposals: EducationProposal[];
   certification_proposals: CertificationProposal[];
   project_proposals: ProjectProposal[];
+  ats_report?: AtsReport | null;
   message: string;
 }
 
@@ -628,6 +653,82 @@ export interface PostingFacets {
   employment_types: FacetCount[];
   workplace_types: FacetCount[];
   companies: FacetCount[];
+}
+
+export interface ProgressPoint {
+  run_id: number;
+  created_at: string;
+  job_role_id: number;
+  job_role_title: string;
+  rank: number;
+  compatibility_pct: number;
+}
+
+export interface ProgressResponse {
+  job_role_id: number | null;
+  points: ProgressPoint[];
+  first_pct: number | null;
+  latest_pct: number | null;
+  delta_pct: number | null;
+}
+
+export type TrackerStage =
+  | "bookmarked"
+  | "applying"
+  | "applied"
+  | "interviewing"
+  | "offer"
+  | "accepted"
+  | "rejected"
+  | "withdrawn";
+
+export interface TrackerEntry {
+  id: number;
+  job_posting_id: number | null;
+  title: string;
+  company_name: string;
+  location: string | null;
+  url: string | null;
+  stage: TrackerStage;
+  notes: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  follow_up_date: string | null;
+  applied_at: string | null;
+  has_tailored_resume: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface SavedSearch {
+  id: number;
+  name: string;
+  q: string;
+  category: string;
+  location: string;
+  employment_type: EmploymentType | null;
+  workplace_type: WorkplaceType | null;
+  seniority: string | null;
+  job_role_id: number | null;
+  job_role_title: string | null;
+  min_salary: number | null;
+  featured_only: boolean;
+  email_alerts: boolean;
+  last_notified_at: string | null;
+  created_at?: string | null;
+}
+
+export interface SavedSearchWithMatches extends SavedSearch {
+  matching_count: number;
+  matches: JobPostingSummary[];
+}
+
+export interface ResumePack {
+  filename: string;
+  markdown: string;
+  tracker_entry_id: number | null;
+  matched_skills: string[];
+  missing_skills: string[];
 }
 
 export interface AdminUser {

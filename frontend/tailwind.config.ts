@@ -12,10 +12,28 @@ export default {
 	theme: {
 		container: {
 			center: true,
-			padding: '2rem',
+			padding: {
+				DEFAULT: '1rem',
+				sm: '1.5rem',
+				lg: '2rem'
+			},
 			screens: {
 				'2xl': '1400px'
 			}
+		},
+		fontFamily: {
+			sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif']
+		},
+		boxShadow: {
+			soft: 'var(--shadow-soft)',
+			medium: 'var(--shadow-medium)',
+			strong: 'var(--shadow-strong)',
+			glow: 'var(--shadow-glow)'
+		},
+		backgroundImage: {
+			'gradient-primary': 'var(--gradient-primary)',
+			'gradient-hero': 'var(--gradient-hero)',
+			'gradient-card': 'var(--gradient-card)'
 		},
 		extend: {
 			colors: {
@@ -64,6 +82,15 @@ export default {
 				card: {
 					DEFAULT: 'hsl(var(--card))',
 					foreground: 'hsl(var(--card-foreground))'
+				},
+				// Fixed navy for surfaces that stay navy in both themes (the
+				// footer, the closing call-to-action). Unlike `primary`, these
+				// do not flip in the dark theme, so white text on them keeps
+				// its contrast either way.
+				navy: {
+					DEFAULT: '#1e40af',
+					deep: '#14265c',
+					ink: '#0d1b42'
 				},
 				sidebar: {
 					DEFAULT: 'hsl(var(--sidebar-background))',

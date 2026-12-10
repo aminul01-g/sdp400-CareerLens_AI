@@ -11,6 +11,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ClipboardList, History, Loader2, MessageSquareText, Send, Trash2,
 } from "lucide-react";
@@ -51,13 +52,21 @@ const CATEGORY_LABEL: Record<string, string> = {
   follow_up: "Follow-up",
 };
 
-export default function InterviewPage() {
+function InterviewContent() {
   const status = useAiStatus();
   const roles = useJobRoles();
   const sessions = useInterviews();
   const start = useStartInterview();
 
   const [roleId, setRoleId] = React.useState<number | null>(null);
+
+  // Deep link: ?role=<id> from a posting's Apply Pack preselects the role.
+  const searchParams = useSearchParams();
+  React.useEffect(() => {
+    const fromQuery = Number(searchParams.get("role"));
+    if (Number.isFinite(fromQuery) && fromQuery > 0) setRoleId(fromQuery);
+  }, [searchParams]);
+
   const [language, setLanguage] = React.useState<"en" | "bn">("en");
   const preferred = usePreferredLanguage();
   const [sessionId, setSessionId] = React.useState<number | null>(null);
@@ -113,11 +122,20 @@ export default function InterviewPage() {
 
       <AiToolsNav />
 
+      {/* Starting an interview needs a provider; reading saved sessions does
+          not, so history stays visible when the AI layer is off. */}
       {!enabled ? (
-        <AiUnavailable feature="run a mock interview" />
-      ) : (
         <>
-          {sessionId == null ? (
+          <AiUnavailable feature="run a mock interview" />
+          <SessionHistory
+            sessions={sessions.data?.items ?? []}
+            isPending={sessions.isPending}
+            isError={sessions.isError}
+            error={sessions.error}
+            onRetry={() => void sessions.refetch()}
+          />
+        </>
+      ) : sessionId == null ? (
             <>
               <Card>
                 <CardHeader>
@@ -182,8 +200,6 @@ export default function InterviewPage() {
           ) : (
             <SessionRunner sessionId={sessionId} onClose={() => setSessionId(null)} />
           )}
-        </>
-      )}
     </div>
   );
 }
@@ -566,5 +582,15 @@ function FeedbackList({
         </ul>
       )}
     </div>
+  );
+}
+
+
+/** `useSearchParams` (for the `?role=` deep link) requires a Suspense boundary. */
+export default function InterviewPage() {
+  return (
+    <React.Suspense fallback={<LoadingPage label="Loading the mock interview" />}>
+      <InterviewContent />
+    </React.Suspense>
   );
 }

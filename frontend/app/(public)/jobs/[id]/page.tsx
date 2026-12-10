@@ -17,7 +17,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft, Bookmark, Building2, CalendarClock, CheckCircle2, Clock,
-  ExternalLink, Globe, Loader2, MapPin, Send,
+  Download, ExternalLink, FileText, Globe, ListChecks, Loader2, MapPin, Send,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -36,8 +36,11 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { errorMessage } from "@/lib/api/client";
 import {
-  useApplyToPosting, useJobPosting, useRecordPostingView, useSimilarPostings,
+  useApplyToPosting, useGenerateResumePack, useJobPosting, useRecordPostingView,
+  useSimilarPostings, useTrackPosting,
 } from "@/lib/hooks/use-postings";
+import { postingsApi } from "@/lib/api/postings";
+import type { JobPosting } from "@/lib/api/types";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -341,6 +344,8 @@ export default function JobPostingDetailPage() {
             </CardContent>
           </Card>
 
+          {isAuthenticated ? <ApplyPackCard posting={data} /> : null}
+
           <Card>
             <CardContent className="space-y-2 p-5 text-sm text-muted-foreground">
               <p className="font-medium text-foreground">About {data.company_name}</p>
@@ -387,5 +392,170 @@ export default function JobPostingDetailPage() {
         onConfirm={applyExternally}
       />
     </div>
+  );
+}
+
+/**
+ * The Apply Pack: every existing tool, sequenced for this one posting.
+ *
+ * Skill gap → learning roadmap → CV advice → mock interview all deep-link
+ * with this posting's linked role preselected. The tailored resume pack is
+ * generated deterministically from the confirmed profile (skills ordered
+ * by this role's weights; missing skills reported, never claimed) and
+ * stored on the tracker entry, so the version sent stays downloadable.
+ */
+function ApplyPackCard({ posting }: { posting: JobPosting }) {
+  const track = useTrackPosting();
+  const generatePack = useGenerateResumePack();
+  const [packError, setPackError] = React.useState<string | null>(null);
+
+  const roleQuery = posting.job_role_id ? `?role=${posting.job_role_id}` : "";
+  const pack = generatePack.data;
+
+  async function download(format: "md" | "docx") {
+    setPackError(null);
+    try {
+      const blob = await postingsApi.downloadResumePack(posting.id, format);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = format === "docx" ? "resume.docx" : "resume.md";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setPackError(errorMessage(err, "Could not download the resume pack."));
+    }
+  }
+
+  async function doTrack() {
+    try {
+      await track.mutateAsync(posting.id);
+      toast({
+        title: "Tracked",
+        description: "Find it in your tracker with its follow-up date and stage.",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not track this job",
+        description: errorMessage(err),
+        variant: "destructive",
+      });
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          Prepare your application
+        </CardTitle>
+        <CardDescription>
+          One sequence for this posting: close the gaps, tailor your resume, and keep
+          the application in your tracker.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {posting.job_role_id ? (
+          <ol className="space-y-2 text-sm">
+            <li>
+              <Link className="font-medium text-primary hover:underline" href={`/skill-gap${roleQuery}`}>
+                1. See your skill gap for {posting.job_role_title ?? "this role"}
+              </Link>
+            </li>
+            <li>
+              <Link className="font-medium text-primary hover:underline" href={`/roadmaps${roleQuery}`}>
+                2. Build a learning roadmap for the missing skills
+              </Link>
+            </li>
+            <li>
+              <Link className="font-medium text-primary hover:underline" href={`/resume/advice${roleQuery}`}>
+                3. Get CV advice for this role
+              </Link>
+            </li>
+            <li>
+              <Link className="font-medium text-primary hover:underline" href={`/interview${roleQuery}`}>
+                4. Practise a mock interview for this role
+              </Link>
+            </li>
+          </ol>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            This posting is not linked to a career role, so there is no skill gap to
+            sequence — but you can still generate a resume pack from your profile and
+            track the application.
+          </p>
+        )}
+
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">5. Tailored resume pack</p>
+          <p className="text-xs text-muted-foreground">
+            Built from your confirmed skills, experience and projects — ordered by
+            this role&apos;s requirement weights. Skills you do not yet hold are
+            listed for you below and kept out of the document.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void generatePack.mutateAsync(posting.id)}
+              disabled={generatePack.isPending}
+            >
+              {generatePack.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
+              {pack ? "Regenerate pack" : "Generate pack"}
+            </Button>
+            {pack ? (
+              <>
+                <Button size="sm" variant="outline" onClick={() => void download("docx")}>
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" /> DOCX
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void download("md")}>
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" /> Markdown
+                </Button>
+              </>
+            ) : null}
+          </div>
+          {packError ? (
+            <p className="text-sm text-destructive" role="alert">{packError}</p>
+          ) : null}
+          {pack && pack.missing_skills.length > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Still missing for this role: {pack.missing_skills.join(", ")}. They are
+              not in the pack — learn them via the roadmap, then regenerate.
+            </p>
+          ) : null}
+          {pack ? (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+              <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              Pack stored on your tracker entry — the version you send stays
+              downloadable even if your profile changes later.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">6. Track this application</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => void doTrack()} disabled={track.isPending}>
+              {track.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ListChecks className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
+              {track.isSuccess ? "Tracked — view tracker" : "Track this job"}
+            </Button>
+            {track.isSuccess ? (
+              <Button size="sm" variant="ghost" asChild>
+                <Link href="/tracker">Open tracker</Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

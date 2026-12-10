@@ -64,6 +64,8 @@ export function postedLabel(iso: string | null): string | null {
 
 export function matchTone(scorePct: number): string {
   if (scorePct >= 70) return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
-  if (scorePct >= 40) return "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30";
+  // amber-800, not 700: 700 on the 15% tint measures under 4.5:1 and axe
+  // flags the badge (see the dashboard run in `e2e/a11y.spec.ts`).
+  if (scorePct >= 40) return "bg-amber-500/15 text-amber-800 dark:text-amber-400 border-amber-500/30";
   return "bg-muted text-muted-foreground border-border";
 }

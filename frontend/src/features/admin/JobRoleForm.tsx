@@ -50,7 +50,7 @@ export function tierOf(weight: number): WeightTier {
 
 const TIER_STYLE: Record<WeightTier, string> = {
   critical: "bg-destructive-surface/15 text-destructive border-destructive-surface/30",
-  important: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+  important: "bg-amber-500/15 text-amber-800 dark:text-amber-400 border-amber-500/30",
   desirable: "bg-muted text-muted-foreground",
 };
 
@@ -275,7 +275,7 @@ export function JobRoleForm({
                     Add a required skill
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-0" align="start">
                   <Command shouldFilter={false}>
                     <CommandInput
                       placeholder="Search the taxonomy (aliases work too)"

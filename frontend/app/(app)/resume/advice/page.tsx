@@ -14,6 +14,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   FileText, HelpCircle, Loader2, ShieldAlert, Sparkles,
 } from "lucide-react";
@@ -39,7 +40,7 @@ import { useAiStatus, useCvAdvice } from "@/lib/hooks/use-ai";
 import { useUploads } from "@/lib/hooks/use-cv";
 import { useJobRoles } from "@/lib/hooks/use-jobs";
 
-export default function CvAdvicePage() {
+function CvAdviceContent() {
   const status = useAiStatus();
   const uploads = useUploads();
   const roles = useJobRoles();
@@ -47,6 +48,14 @@ export default function CvAdvicePage() {
 
   const [uploadId, setUploadId] = React.useState<number | null>(null);
   const [roleId, setRoleId] = React.useState<number | null>(null);
+
+  // Deep link: ?role=<id> from a posting's Apply Pack preselects the role.
+  const searchParams = useSearchParams();
+  React.useEffect(() => {
+    const fromQuery = Number(searchParams.get("role"));
+    if (Number.isFinite(fromQuery) && fromQuery > 0) setRoleId(fromQuery);
+  }, [searchParams]);
+
   const [includeCoverLetter, setIncludeCoverLetter] = React.useState(false);
   const [language, setLanguage] = React.useState<"en" | "bn">("en");
   const preferred = usePreferredLanguage();
@@ -348,5 +357,15 @@ function SuggestionCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+
+/** `useSearchParams` (for the `?role=` deep link) requires a Suspense boundary. */
+export default function CvAdvicePage() {
+  return (
+    <React.Suspense fallback={<LoadingPage label="Loading CV advice" />}>
+      <CvAdviceContent />
+    </React.Suspense>
   );
 }

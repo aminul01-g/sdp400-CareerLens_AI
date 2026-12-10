@@ -36,7 +36,7 @@ import {
 } from "@/lib/api/recommendations";
 import { useJobFamilies } from "@/lib/hooks/use-jobs";
 import {
-  useGenerateRecommendations, useRecordFeedback, useRuns,
+  useGenerateRecommendations, useProgress, useRecordFeedback, useRuns,
 } from "@/lib/hooks/use-recommendations";
 import { useUserSkills } from "@/lib/hooks/use-skills";
 import { ScoreBreakdown } from "@/features/recommendations/ScoreBreakdown";
@@ -189,6 +189,8 @@ export default function RecommendationsPage() {
         </Card>
       ) : null}
 
+      <ProgressTrend />
+
       <section aria-labelledby="history-heading" className="space-y-3">
         <h2 id="history-heading" className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           <History className="h-4 w-4" aria-hidden="true" />
@@ -211,7 +213,8 @@ export default function RecommendationsPage() {
                   <span className="font-medium">
                     {run.top_role_title ?? "No top role"}
                     {run.top_compatibility != null ? (
-                      <span className="ml-2 font-semibold text-primary">{run.top_compatibility}%</span>
+                      // top_compatibility is the stored 0..1 fraction; the UI speaks percent.
+                      <span className="ml-2 font-semibold text-primary">{(run.top_compatibility * 100).toFixed(1)}%</span>
                     ) : null}
                   </span>
                   <span className="text-xs text-muted-foreground">
@@ -382,5 +385,74 @@ function RecommendationCard({
         {open ? <ScoreBreakdown role={role} /> : null}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * The closed-loop trend: your top role's stored compatibility across runs.
+ * Read from persisted runs only — generating a run is never triggered here.
+ * Complete roadmap tasks, confirm the skill they targeted, re-run, and the
+ * delta between the first and latest run is the measured effect.
+ */
+function ProgressTrend() {
+  const progress = useProgress();
+
+  if (progress.isPending) return null;
+  if (progress.isError) return null;
+
+  const data = progress.data;
+  const points = data?.points ?? [];
+
+  return (
+    <section aria-labelledby="progress-heading" className="space-y-3">
+      <h2 id="progress-heading" className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <History className="h-4 w-4" aria-hidden="true" />
+        Your progress
+      </h2>
+      {points.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No runs yet. Generate recommendations twice — before and after learning a
+          skill — and the change will appear here.
+        </p>
+      ) : (
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium">{points[points.length - 1].job_role_title}</span>
+              {data?.delta_pct != null ? (
+                <Badge variant={data.delta_pct >= 0 ? "default" : "secondary"}>
+                  {data.delta_pct >= 0 ? "+" : ""}
+                  {data.delta_pct} pts since your first run
+                </Badge>
+              ) : (
+                <Badge variant="outline">One run so far — run again after learning to see the trend</Badge>
+              )}
+            </div>
+            <ul className="space-y-1.5">
+              {points.map((point) => (
+                <li key={point.run_id} className="flex items-center gap-3 text-sm">
+                  <span className="w-36 shrink-0 truncate text-muted-foreground">
+                    {new Date(point.created_at).toLocaleDateString("en", { day: "numeric", month: "short" })}
+                  </span>
+                  <span className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, point.compatibility_pct)}%` }} />
+                  </span>
+                  <span className="w-24 shrink-0 text-right font-medium tabular-nums">
+                    {point.compatibility_pct}%
+                  </span>
+                  <span className="hidden w-44 shrink-0 truncate text-muted-foreground sm:block">
+                    {point.job_role_title}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              Each bar is a stored run&apos;s top-role score. Look up a single role&apos;s
+              trend from its skill-gap page after a re-run.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+    </section>
   );
 }

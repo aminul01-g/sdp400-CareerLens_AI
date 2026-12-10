@@ -28,7 +28,9 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingPage } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { AiToolsNav } from "@/features/ai/AiToolsNav";
-import { useRoadmap, useUpdateRoadmapTask } from "@/lib/hooks/use-ai";
+import { useApplyRoadmapSkillOutcome, useRoadmap, useUpdateRoadmapTask } from "@/lib/hooks/use-ai";
+import type { RoadmapTask } from "@/lib/api/types";
+import { toast } from "@/hooks/use-toast";
 
 export default function RoadmapDetailPage() {
   const params = useParams<{ id: string }>();
@@ -287,6 +289,10 @@ export default function RoadmapDetailPage() {
                       </p>
                     ) : null}
 
+                    {task.is_complete && task.skill_slug ? (
+                      <SkillOutcome roadmapId={id} task={task} />
+                    ) : null}
+
                     <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label htmlFor={`notes-${task.task_key}`} className="text-sm">
@@ -449,6 +455,89 @@ export default function RoadmapDetailPage() {
         <Button variant="ghost" onClick={() => router.push("/roadmaps")}>
           Back to all plans
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Close the loop for one completed task.
+ *
+ * The skill is the task's stored gap slug — the caller only states the
+ * proficiency they can now honestly claim. Confirming writes it to the
+ * profile as a confirmed skill, so the next recommendation run scores it
+ * and the progress trend shows the delta.
+ */
+function SkillOutcome({ roadmapId, task }: { roadmapId: number; task: RoadmapTask }) {
+  const apply = useApplyRoadmapSkillOutcome();
+  const [proficiency, setProficiency] = React.useState(3);
+  const [done, setDone] = React.useState(false);
+
+  async function confirm() {
+    try {
+      const skill = await apply.mutateAsync({
+        roadmapId,
+        taskKey: task.task_key,
+        proficiency,
+      });
+      setDone(true);
+      toast({
+        title: `${skill.name} added at ${skill.proficiency}/5`,
+        description: "Re-run your recommendations to see the new score.",
+      });
+    } catch {
+      toast({
+        title: "Could not add the skill",
+        description: "The server refused this outcome. Your task progress is unchanged.",
+        variant: "destructive",
+      });
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+      <p className="text-sm font-medium">
+        Finished this task? Record <span className="font-semibold">{task.skill_slug}</span> on
+        your profile
+      </p>
+      <p className="text-xs text-muted-foreground">
+        This is the verified skill gap the task targeted. Pick the level you can now honestly
+        claim — the next recommendation run will score it.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1" role="group" aria-label="Proficiency you can claim">
+          {[1, 2, 3, 4, 5].map((level) => (
+            <Button
+              key={level}
+              type="button"
+              size="sm"
+              variant={proficiency === level ? "default" : "outline"}
+              aria-pressed={proficiency === level}
+              onClick={() => {
+                setProficiency(level);
+                setDone(false);
+              }}
+            >
+              {level}/5
+            </Button>
+          ))}
+        </div>
+        <Button size="sm" onClick={() => void confirm()} disabled={apply.isPending}>
+          {apply.isPending ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden="true" />
+          )}
+          {done ? "Update again" : "Add to my skills"}
+        </Button>
+        {done ? (
+          <span className="text-xs text-success" role="status">
+            Saved.{" "}
+            <Link href="/recommendations" className="underline">
+              Re-run recommendations
+            </Link>
+          </span>
+        ) : null}
       </div>
     </div>
   );

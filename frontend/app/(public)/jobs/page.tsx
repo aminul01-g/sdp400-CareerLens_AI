@@ -14,7 +14,7 @@ import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bookmark, Briefcase, ChevronLeft, ChevronRight, History, Search, X } from "lucide-react";
+import { Bell, Bookmark, Briefcase, ChevronLeft, ChevronRight, History, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,6 +42,7 @@ import {
   useSavedPostings,
   useWithdrawApplication,
 } from "@/lib/hooks/use-postings";
+import { useCreateSavedSearch } from "@/lib/hooks/use-tracker";
 import { errorMessage } from "@/lib/api/client";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -172,6 +173,39 @@ function JobsBoardInner() {
     page,
     page_size: PAGE_SIZE,
   });
+  const createAlert = useCreateSavedSearch();
+
+  async function saveCurrentSearchAsAlert() {
+    const parts = [
+      debounced || null,
+      location !== "all" ? location : null,
+      category !== "all" ? category : null,
+      employmentType !== "all" ? employmentType : null,
+      workplaceType !== "all" ? workplaceType : null,
+      minSalary ? `min BDT ${minSalary}` : null,
+      linkedRole.data?.title ?? null,
+    ].filter(Boolean);
+    try {
+      await createAlert.mutateAsync({
+        name: parts.length ? parts.join(" · ") : "All new jobs",
+        q: debounced || undefined,
+        location: location !== "all" ? location : undefined,
+        category: category !== "all" ? category : undefined,
+        employment_type: employmentType !== "all" ? employmentType : undefined,
+        workplace_type: workplaceType !== "all" ? workplaceType : undefined,
+        min_salary: minSalary ? Number(minSalary) : undefined,
+        job_role_id: Number.isFinite(roleId) ? roleId : undefined,
+        email_alerts: true,
+      });
+      toast({
+        title: "Search saved",
+        description: "New matching postings will appear in your tracker alerts, with an email when published.",
+      });
+    } catch (err) {
+      toast({ title: "Could not save this search", description: errorMessage(err), variant: "destructive" });
+    }
+  }
+
   const saved = useSavedPostings(isAuthenticated);
   const applications = useMyApplications(isAuthenticated);
   const recent = useRecentPostings(isAuthenticated);
@@ -283,6 +317,19 @@ function JobsBoardInner() {
               </Select>
             </div>
           </div>
+
+          {isAuthenticated ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => void saveCurrentSearchAsAlert()} disabled={createAlert.isPending}>
+                <Bell className="mr-2 h-4 w-4" aria-hidden="true" />
+                {createAlert.isPending ? "Saving…" : "Save these filters as an alert"}
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                We email you when a matching job is published. Manage alerts in{" "}
+                <Link href="/tracker" className="font-medium text-primary hover:underline">your tracker</Link>.
+              </span>
+            </div>
+          ) : null}
 
           {sort === "match" && isAuthenticated ? (
             <p className="text-sm text-muted-foreground">

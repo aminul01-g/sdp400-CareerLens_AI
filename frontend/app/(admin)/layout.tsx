@@ -9,9 +9,7 @@
  */
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Header } from "@/components/layout/Header";
-import { SkipLink } from "@/components/shared/SkipLink";
-import { Footer } from "@/components/layout/Footer";
+import { AppShell } from "@/components/layout/AppShell";
 import { API_BASE_URL, TOKEN_COOKIE } from "@/lib/api/config";
 import type { User } from "@/lib/api/types";
 
@@ -37,14 +35,5 @@ async function requireAdmin(): Promise<User> {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
 
-  return (
-    <div className="flex min-h-screen flex-col">
-      <SkipLink />
-      <Header />
-      <main id="main-content" tabIndex={-1} className="container mx-auto flex-1 px-4 py-8">
-        {children}
-      </main>
-      <Footer />
-    </div>
-  );
+  return <AppShell variant="admin">{children}</AppShell>;
 }

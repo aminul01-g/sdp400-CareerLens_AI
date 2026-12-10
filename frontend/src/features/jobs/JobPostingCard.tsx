@@ -74,7 +74,7 @@ export function JobPostingCard({ posting }: { posting: JobPostingSummary }) {
   const deadline = deadlineInfo(posting);
   const posted = postedLabel(posting.published_at ?? posting.created_at);
   return (
-    <Card className="transition-shadow hover:shadow-md">
+    <Card className="min-w-0 transition-shadow hover:shadow-md">
       <CardContent className="flex gap-4 p-5">
         <CompanyAvatar name={posting.company_name} logoUrl={posting.company_logo_url} />
         <div className="min-w-0 flex-1 space-y-2">
@@ -83,11 +83,12 @@ export function JobPostingCard({ posting }: { posting: JobPostingSummary }) {
               <Link href={`/jobs/${posting.id}`} className="font-semibold leading-snug hover:text-primary hover:underline">
                 {posting.title}
               </Link>
-              <p className="flex items-center gap-1 text-sm text-muted-foreground">
+              {/* A div, not a p: Badge renders a div, and a div inside a p is a hydration error. */}
+              <div className="flex items-center gap-1 text-sm text-muted-foreground">
                 <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{posting.company_name}</span>
                 {posting.is_featured ? <Badge className="ml-1 shrink-0">Featured</Badge> : null}
-              </p>
+              </div>
             </div>
             <SaveJobButton posting={posting} />
           </div>

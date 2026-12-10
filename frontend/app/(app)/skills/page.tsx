@@ -127,7 +127,10 @@ export default function SkillsPage() {
                 Add skill
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="end">
+            {/* Explicit width: the old CSS-variable width shorthand is invalid in
+                Tailwind v4, which left the popover at content width running off
+                the right edge of the viewport (found in live testing). */}
+            <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-0" align="end">
               <Command shouldFilter={false}>
                 <CommandInput
                   placeholder="Search by name or alias (try &quot;sklearn&quot;)"

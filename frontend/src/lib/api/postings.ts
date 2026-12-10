@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { API_BASE_URL, TOKEN_KEY } from "./config";
 import type {
   ApplyResponse,
   JobApplication,
@@ -8,6 +9,8 @@ import type {
   Page,
   PostingFacets,
   PostingStatus,
+  ResumePack,
+  TrackerEntry,
 } from "./types";
 
 export interface PostingListQuery {
@@ -72,6 +75,27 @@ export const postingsApi = {
     apiFetch.get<Page<JobApplication>>("/postings/applications", query),
   withdraw: (applicationId: number) =>
     apiFetch.post<JobApplication>(`/postings/applications/${applicationId}/withdraw`),
+  /** Snapshot this posting into the caller's personal tracker. */
+  track: (id: number) => apiFetch.post<TrackerEntry>(`/postings/${id}/track`),
+  /** Generate (and store) the tailored resume pack for this posting. */
+  resumePack: (id: number) => apiFetch.post<ResumePack>(`/postings/${id}/resume-pack`),
+  /**
+   * Download the stored pack as a file. The shared client parses JSON, so a
+   * binary/markdown download goes through fetch directly, with the token —
+   * the same pattern the CV upload uses in reverse.
+   */
+  downloadResumePack: async (id: number, format: "md" | "docx"): Promise<Blob> => {
+    const token =
+      typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_KEY) : null;
+    const response = await fetch(
+      `${API_BASE_URL}/api/postings/${id}/resume-pack/download?format=${format}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : undefined },
+    );
+    if (!response.ok) {
+      throw new Error("No resume pack has been generated for this posting yet.");
+    }
+    return response.blob();
+  },
 };
 
 export const adminPostingsApi = {

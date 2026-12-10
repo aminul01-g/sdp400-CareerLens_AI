@@ -82,6 +82,13 @@ export const aiApi = {
       taskKey: string,
       body: { is_complete?: boolean; notes?: string; portfolio_url?: string },
     ) => apiFetch.patch<RoadmapTask>(`/ai/roadmaps/${id}/tasks/${taskKey}`, body),
+    /** Record the skill a completed task earned, at the claimed proficiency.
+     *  The skill comes from the task's stored gap slug, never from the caller. */
+    applySkillOutcome: (id: number, taskKey: string, proficiency: number) =>
+      apiFetch.post<import("./types").UserSkill>(
+        `/ai/roadmaps/${id}/tasks/${taskKey}/skill-outcome`,
+        { proficiency },
+      ),
     remove: (id: number) => apiFetch.delete<void>(`/ai/roadmaps/${id}`),
   },
 

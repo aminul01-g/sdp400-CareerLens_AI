@@ -214,21 +214,36 @@ export function useUpdateRoadmapTask() {
       // Patch the cached plan in place so the progress bar moves immediately,
       // and refresh the list so the summary agrees with it.
       const key = aiKeys.roadmap(variables.roadmapId);
-      client.setQueryData<Roadmap>(key, (previous) =>
-        previous
-          ? {
-              ...previous,
-              tasks: previous.tasks.map((item) =>
-                item.task_key === task.task_key ? task : item,
-              ),
-              completed_tasks: previous.tasks.filter(
-                (item) =>
-                  item.task_key === task.task_key ? task.is_complete : item.is_complete,
-              ).length,
-            }
-          : previous,
-      );
+      client.setQueryData<Roadmap>(key, (previous) => {
+        if (!previous) return previous;
+        const tasks = previous.tasks.map((item) =>
+          item.task_key === task.task_key ? task : item,
+        );
+        const completed = tasks.filter((item) => item.is_complete).length;
+        return {
+          ...previous,
+          tasks,
+          completed_tasks: completed,
+          // progress_pct drives the bar; leaving it stale showed a half-full
+          // bar next to a 0/2 count (found in live testing).
+          progress_pct: tasks.length ? Math.round((completed / tasks.length) * 1000) / 10 : 0,
+        };
+      });
       void client.invalidateQueries({ queryKey: aiKeys.roadmaps });
+    },
+  });
+}
+
+/** Close the loop: completed task -> confirmed skill on the profile. */
+export function useApplyRoadmapSkillOutcome() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { roadmapId: number; taskKey: string; proficiency: number }) =>
+      aiApi.roadmaps.applySkillOutcome(body.roadmapId, body.taskKey, body.proficiency),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["skills"] });
+      void client.invalidateQueries({ queryKey: ["dashboard"] });
+      void client.invalidateQueries({ queryKey: ["recommendations"] });
     },
   });
 }

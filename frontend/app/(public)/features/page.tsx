@@ -27,8 +27,8 @@ const modules = [
   },
   {
     title: "Skills",
-    description: "Add skills from a curated taxonomy of 150+ AI/ML technologies, each with proficiency from 1 to 5. Search matches aliases, so typing 'sklearn' finds Scikit-learn.",
-    points: ["151 skills, 555 aliases, 8 categories", "Proficiency 1–5", "Provenance: manual or CV-extracted", "Bulk confirmation of detected skills"],
+    description: "Add skills from a curated taxonomy of 250 skills across 100 career roles, each with proficiency from 1 to 5. Search matches aliases, so typing 'sklearn' finds Scikit-learn.",
+    points: ["250 skills, 1,016 normalised surface forms", "Proficiency 1–5 with a written rubric", "Provenance: manual, CV-extracted, or earned by completing a roadmap task", "Bulk confirmation of detected skills"],
   },
   {
     title: "Projects, education, certifications",
@@ -37,8 +37,8 @@ const modules = [
   },
   {
     title: "AI resume analysis",
-    description: "Upload a PDF or DOCX. Text is extracted, matched against the taxonomy with spaCy phrase matching, and shown to you for confirmation before anything is saved. A scanned PDF says so clearly instead of reporting zero skills.",
-    points: ["PDF and DOCX, 5 MB limit", "Extension and content type both validated", "Detected skills staged, never auto-saved", "Idempotent confirmation"],
+    description: "Upload a PDF or DOCX. Text is extracted, matched against the taxonomy with spaCy phrase matching, and shown to you for confirmation before anything is saved. A scanned PDF says so clearly instead of reporting zero skills. The same upload carries a deterministic ATS readability report — contact details, recognised sections, quantified results and filler phrases, each check showing its evidence.",
+    points: ["PDF and DOCX, 5 MB limit", "Extension and content type both validated", "Detected skills staged, never auto-saved", "Idempotent confirmation", "ATS readability report with per-check evidence"],
   },
   {
     title: "AI job matching",
@@ -49,6 +49,21 @@ const modules = [
     title: "Skill-gap analysis",
     description: "Pick any target role and see the required skills minus yours, ordered strictly by that role's importance weight, banded into critical, important, and desirable.",
     points: ["Descending weight order", "Tier badges at 0.8 and 0.5", "Matched skills with your proficiency", "Reads confirmed skills only"],
+  },
+  {
+    title: "Learning roadmaps that close the loop",
+    description: "Generate a four- or six-week plan for a role from your verified skill gaps, work through it task by task, and record the skill each completed task earned — at a proficiency you claim yourself. Re-running recommendations then shows the measured change in your run history.",
+    points: ["Tasks target only engine-verified gaps", "Verified learning resources only — the model never sees a URL", "Completed task → confirmed skill, user-confirmed proficiency", "Score trend across your stored runs"],
+  },
+  {
+    title: "Job board, tracker & alerts",
+    description: "Browse live vacancies whose match score is the engine's own number for the linked role — matched and missing skills shown, never a black box. Track any job, including ones found elsewhere, through your own pipeline with contacts and follow-up dates, save searches for email alerts, and generate a tailored resume pack per posting from your confirmed record.",
+    points: ["Explainable posting match, or no score at all", "Personal tracker: stages, contacts, follow-ups, notes", "Saved-search alerts on publish, plus live matches on demand", "Tailored resume pack — missing skills reported, never claimed"],
+  },
+  {
+    title: "Optional AI career assistant",
+    description: "A conversational mentor grounded in your own record, in English or Bangla, plus a job-description analyser, a truthful CV advisor and a rubric-scored mock interview. The engine still owns every number: the model cannot invent a skill, a link or a line of your history. Bring your own provider key, or self-host with a local model.",
+    points: ["Off unless a provider is configured", "BYOK: Groq, OpenAI, OpenRouter, Together, DeepSeek, Ollama…", "Keys encrypted at rest, never returned by the API", "Core features identical with no provider at all"],
   },
   {
     title: "Admin knowledge base",
@@ -85,20 +100,17 @@ export default function FeaturesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Optional: the LLM learning path</CardTitle>
+          <CardTitle>Optional: the AI assistant</CardTitle>
           <CardDescription>Off by default, and nothing depends on it</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-muted-foreground">
           <p>
-            If an LLM API key is configured, the skill-gap page can ask a model to turn the
-            missing-skill list into a short learning path. It is flagged off by default, it
-            is reachable only through its own endpoint, and with the flag off that endpoint
-            returns <code className="rounded bg-muted px-1 py-0.5 text-xs">503</code> and
-            nothing else changes.
-          </p>
-          <p>
-            The core recommendation and gap features work identically either way — which is
-            the point of building it this way.
+            If a provider is configured — by the deployment, or by you in LLM settings with
+            your own key — the mentor, roadmaps, job-description analyser, CV advisor and
+            mock interview become available. With no provider they answer{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs">503</code> and nothing
+            else changes. The assistant explains and sequences; the deterministic engine
+            still decides every number.
           </p>
         </CardContent>
       </Card>

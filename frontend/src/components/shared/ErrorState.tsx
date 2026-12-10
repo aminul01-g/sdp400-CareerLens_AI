@@ -41,13 +41,15 @@ export function ErrorState({ error, onRetry, title, className }: ErrorStateProps
     <div
       role="alert"
       aria-live="assertive"
-      className={`flex flex-col items-start gap-3 rounded-lg border border-destructive-surface/40 bg-destructive-surface/5 p-6 ${className ?? ""}`}
+      className={`flex flex-col items-start gap-4 rounded-xl border border-destructive-surface/40 bg-destructive-surface/5 p-6 ${className ?? ""}`}
     >
-      <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
-        <div className="space-y-1">
-          <p className="font-medium text-destructive">{heading}</p>
-          <p className="text-sm text-muted-foreground">{detail}</p>
+      <div className="flex items-start gap-3.5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive-surface/10 text-destructive">
+          <AlertCircle className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="space-y-1 pt-1">
+          <p className="font-semibold text-destructive">{heading}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{detail}</p>
         </div>
       </div>
       {onRetry && !isUnauthorized ? (

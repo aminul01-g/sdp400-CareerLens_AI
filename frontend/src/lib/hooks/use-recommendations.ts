@@ -6,13 +6,26 @@ import {
   type FeedbackAction,
 } from "@/lib/api/recommendations";
 import { ApiError } from "@/lib/api/config";
-import type { RecommendationResponse, RunDetail, RunSummary } from "@/lib/api/types";
+import type {
+  ProgressResponse, RecommendationResponse, RunDetail, RunSummary,
+} from "@/lib/api/types";
 
 export const recommendationKeys = {
   all: ["recommendations"] as const,
   runs: ["recommendations", "runs"] as const,
   run: (id: number) => ["recommendations", "run", id] as const,
+  progress: (jobRoleId?: number | null) =>
+    ["recommendations", "progress", jobRoleId ?? "top"] as const,
 };
+
+/** Stored-run trend. A read of history — it never triggers a generation. */
+export function useProgress(jobRoleId?: number | null, enabled = true) {
+  return useQuery({
+    queryKey: recommendationKeys.progress(jobRoleId),
+    queryFn: () => recommendationsApi.progress(jobRoleId),
+    enabled,
+  });
+}
 
 export function useRuns(page = 1) {
   return useQuery({
@@ -36,6 +49,9 @@ export function useGenerateRecommendations() {
     onSuccess: (data: RecommendationResponse) => {
       void client.setQueryData(recommendationKeys.run(data.run_id), data);
       void client.invalidateQueries({ queryKey: recommendationKeys.runs });
+      // The trend reads stored runs too: without this it kept showing the
+      // pre-generation series on the same page (found in live testing).
+      void client.invalidateQueries({ queryKey: ["recommendations", "progress"] });
       void client.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
@@ -70,4 +86,4 @@ export function useRecordFeedback(runId: number | null) {
 }
 
 export { ApiError };
-export type { RunSummary, RunDetail, FeedbackAction };
+export type { ProgressResponse, RunSummary, RunDetail, FeedbackAction };

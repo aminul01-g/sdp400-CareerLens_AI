@@ -1,17 +1,13 @@
 "use client";
 
 /**
- * Application header.
+ * Public header.
  *
- * Ported from the predecessor's `Header.tsx`. Three corrections are carried:
- *
- * 1. **`react-router-dom` -> `next/link` + `usePathname` + `useRouter`.**
- * 2. **Every authenticated link resolves to a real route.** The old header linked
- *    to `/profile`, `/admin`, `/admin/analytics` and `/admin/questions`; the last
- *    two never existed in any router. The nav below is the full set of routes this
- *    app actually serves.
- * 3. **`isAdmin` is wired.** The old `App.tsx` passed only `isAuthenticated` and
- *    `userEmail`, so `adminNavLinks` was defined but unreachable.
+ * Signed-in screens use the sidebar shell (`AppShell.tsx`); this header is
+ * for the pages anyone can open — the landing page, the job board, the auth
+ * forms. It therefore carries only the three public destinations, plus the
+ * account menu when signed in. The thirteen app routes live in the sidebar,
+ * where they do not need a 1536px viewport to be reachable.
  *
  * The admin group is a client-side affordance only. The real enforcement is
  * `require_role("admin")` on every `/api/admin/*` route.
@@ -19,7 +15,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Brain, ChevronDown, LogOut, Menu, Shield, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Shield, X } from "lucide-react";
+import { Brand } from "@/components/layout/Brand";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,37 +29,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { cn } from "@/lib/utils";
-
-/** Authenticated navigation. Every entry is a route that exists. */
-const userNavLinks = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/jobs", label: "Jobs" },
-  { href: "/profile", label: "Profile" },
-  { href: "/skills", label: "Skills" },
-  { href: "/projects", label: "Projects" },
-  { href: "/education", label: "Education" },
-  { href: "/certifications", label: "Certifications" },
-  { href: "/resume", label: "Resume" },
-  { href: "/recommendations", label: "Recommendations" },
-  { href: "/skill-gap", label: "Skill Gap" },
-  // The AI workspace. It is one entry rather than five, because the header
-  // already carries ten links and swaps them for the admin links on the wide
-  // layout; the AI screens carry their own sub-navigation.
-  { href: "/mentor", label: "AI Assistant" },
-  { href: "/settings", label: "LLM Settings" },
-  { href: "/feedback", label: "Feedback" },
-] as const;
-
-const adminNavLinks = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/postings", label: "Job Postings" },
-  { href: "/admin/jobs", label: "Job Roles" },
-  { href: "/admin/taxonomy", label: "Taxonomy" },
-  { href: "/admin/users", label: "Users" },
-  { href: "/admin/feedback", label: "Feedback" },
-  { href: "/admin/audit", label: "Audit log" },
-  { href: "/admin/evaluation", label: "Evaluation" },
-] as const;
 
 const publicNavLinks = [
   { href: "/jobs", label: "Jobs" },
@@ -80,43 +47,28 @@ export function Header() {
   React.useEffect(() => setMobileOpen(false), [pathname]);
 
   const isActive = (href: string) =>
-    href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
+    pathname === href || pathname.startsWith(`${href}/`);
 
   async function handleSignOut() {
     await logout();
     router.push("/login");
   }
 
-  const links = isAuthenticated ? userNavLinks : publicNavLinks;
-
-  // The header shows **one** horizontal nav at a time. Ten user links and six
-  // admin links measured 385px of overflow at 1536px and 193px even at 1920px,
-  // so rendering both at once cannot be made to fit — not by shrinking type,
-  // which would break legibility, and not by truncation, which would hide a
-  // destination. Instead the admin section replaces the user nav while you are
-  // inside it, and the Admin button plus the avatar menu keep the other set one
-  // click away. Below `2xl` neither fits, so the hamburger carries both.
-  const inAdminSection = pathname === "/admin" || pathname.startsWith("/admin/");
+  const homeHref = isAuthenticated ? "/dashboard" : "/";
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
-        <Link href={isAuthenticated ? "/dashboard" : "/"} className="flex items-center gap-2 whitespace-nowrap font-semibold">
-          <Brain className="h-6 w-6 text-primary" aria-hidden="true" />
-          <span>CareerLens <span className="text-primary">AI</span></span>
-        </Link>
+        <Brand href={homeHref} compactOnSmall />
 
-        <nav
-          className={cn("items-center gap-1", inAdminSection ? "hidden" : "hidden 2xl:flex")}
-          aria-label="Main"
-        >
-          {links.map((link) => (
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+          {publicNavLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               aria-current={isActive(link.href) ? "page" : undefined}
               className={cn(
-                "whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
+                "rounded-lg px-3.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
                 isActive(link.href) && "bg-accent text-accent-foreground",
               )}
             >
@@ -125,41 +77,15 @@ export function Header() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <ThemeToggle />
           {isLoading ? (
             <div className="h-9 w-24 animate-pulse rounded-md bg-muted" aria-hidden="true" />
           ) : isAuthenticated && user ? (
             <>
-              {isAdmin ? (
-                <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex">
-                  <Link href="/admin">
-                    <Shield className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-                    Admin
-                  </Link>
-                </Button>
-              ) : null}
-
-              {isAdmin ? (
-                <nav
-                  className={cn("items-center gap-1", inAdminSection ? "hidden 2xl:flex" : "hidden")}
-                  aria-label="Admin"
-                >
-                  {adminNavLinks.map((link) => (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      aria-current={isActive(link.href) ? "page" : undefined}
-                      className={cn(
-                        "whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
-                        isActive(link.href) && "bg-accent text-accent-foreground",
-                      )}
-                    >
-                      {link.label}
-                    </Link>
-                  ))}
-                </nav>
-              ) : null}
-
+              <Button asChild size="sm" className="hidden sm:inline-flex">
+                <Link href="/dashboard">Open dashboard</Link>
+              </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -184,17 +110,23 @@ export function Header() {
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
+                    <Link href="/dashboard">Dashboard</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
                     <Link href="/profile">Profile</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/skills">My skills</Link>
+                    <Link href="/recommendations">Recommendations</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/settings">LLM settings</Link>
                   </DropdownMenuItem>
                   {isAdmin ? (
                     <DropdownMenuItem asChild>
-                      <Link href="/admin">Admin panel</Link>
+                      <Link href="/admin">
+                        <Shield className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Admin panel
+                      </Link>
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuSeparator />
@@ -224,7 +156,7 @@ export function Header() {
           <Button
             variant="ghost"
             size="icon"
-            className="2xl:hidden"
+            className="md:hidden"
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
             onClick={() => setMobileOpen((open) => !open)}
@@ -235,15 +167,15 @@ export function Header() {
       </div>
 
       {mobileOpen ? (
-        <div className="border-t 2xl:hidden">
+        <div className="border-t md:hidden">
           <nav className="container mx-auto flex flex-col gap-1 px-4 py-3" aria-label="Mobile">
-            {links.map((link) => (
+            {publicNavLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={isActive(link.href) ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent",
+                  "rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent",
                   isActive(link.href) && "bg-accent",
                 )}
               >
@@ -261,42 +193,25 @@ export function Header() {
                 </p>
                 <Link
                   href="/login"
-                  className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent"
+                  className="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent"
+                  className="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
                 >
                   Get started
                 </Link>
               </>
-            ) : null}
-            {isAdmin ? (
-              <>
-                <p
-                  role="heading"
-                  aria-level={2}
-                  className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Admin
-                </p>
-                {adminNavLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    aria-current={isActive(link.href) ? "page" : undefined}
-                    className={cn(
-                      "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent",
-                      isActive(link.href) && "bg-accent",
-                    )}
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </>
-            ) : null}
+            ) : (
+              <Link
+                href="/dashboard"
+                className="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+              >
+                Open dashboard
+              </Link>
+            )}
           </nav>
         </div>
       ) : null}

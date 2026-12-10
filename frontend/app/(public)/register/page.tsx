@@ -110,12 +110,12 @@ export default function RegisterPage() {
 
   return (
     <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-2xl">
+      <Card className="w-full max-w-lg shadow-medium">
+        <CardHeader className="space-y-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <UserPlus className="h-5 w-5" aria-hidden="true" />
-            Create your account
-          </CardTitle>
+          </span>
+          <CardTitle className="text-2xl">Create your account</CardTitle>
           <CardDescription>
             Build a profile, add your skills, and get a ranked list of AI/ML roles.
           </CardDescription>

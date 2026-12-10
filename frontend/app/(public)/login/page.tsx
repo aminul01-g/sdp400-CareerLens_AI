@@ -87,12 +87,12 @@ function LoginForm() {
 
   return (
     <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-2xl">
+      <Card className="w-full max-w-md shadow-medium">
+        <CardHeader className="space-y-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <LogIn className="h-5 w-5" aria-hidden="true" />
-            Welcome back
-          </CardTitle>
+          </span>
+          <CardTitle className="text-2xl">Welcome back</CardTitle>
           <CardDescription>Sign in to see your AI/ML role recommendations.</CardDescription>
         </CardHeader>
         <CardContent>

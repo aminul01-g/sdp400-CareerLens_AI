@@ -24,7 +24,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  CheckCircle2, FileText, Loader2, Trash2, Upload, X,
+  AlertTriangle, CheckCircle2, FileText, Loader2, Trash2, Upload, X, XCircle,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +40,7 @@ import { LoadingRows } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ApiError } from "@/lib/api/config";
 import { errorMessage } from "@/lib/api/client";
-import type { DetectedSkill, UploadResponse } from "@/lib/api/types";
+import type { AtsReport, DetectedSkill, UploadResponse } from "@/lib/api/types";
 import { useApplyCv, useDeleteUpload, useUploadCv, useUploads } from "@/lib/hooks/use-cv";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -292,6 +292,8 @@ export default function ResumePage() {
                 </AlertDescription>
               </Alert>
             ) : null}
+
+            {result.ats_report ? <AtsReportCard report={result.ats_report} /> : null}
 
             {result.profile_proposal &&
             (result.profile_proposal.headline ||
@@ -646,6 +648,63 @@ export default function ResumePage() {
         }}
       />
     </div>
+  );
+}
+
+/**
+ * How an ATS parser is likely to read this document. Every check is a rule
+ * over the extracted text with its evidence shown — a readability report,
+ * not a prediction about any employer's system.
+ */
+function AtsReportCard({ report }: { report: AtsReport }) {
+  const attention = report.checks.filter((check) => check.status !== "pass");
+  return (
+    <section aria-label="ATS readability report" className="space-y-3 rounded-md border p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm font-medium">ATS readability</p>
+        <span className="text-2xl font-bold tabular-nums text-primary">{report.score_pct}%</span>
+        <Badge variant="outline">{report.band}</Badge>
+        <span className="text-xs text-muted-foreground">
+          {report.word_count} words · {report.quantified_results} quantified result
+          {report.quantified_results === 1 ? "" : "s"}
+        </span>
+      </div>
+      <Progress value={report.score_pct} aria-label={`ATS readability ${report.score_pct} percent`} />
+      <div className="flex flex-wrap gap-1.5">
+        {report.categories.map((category) => (
+          <Badge key={category.name} variant="secondary" className="font-normal">
+            {category.name}: {category.score_pct}%
+          </Badge>
+        ))}
+      </div>
+      {attention.length > 0 ? (
+        <ul className="space-y-1.5 text-sm">
+          {attention.map((check) => (
+            <li key={check.key} className="flex items-start gap-2">
+              {check.status === "fail" ? (
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              )}
+              <span>
+                <span className="font-medium">{check.label}.</span>{" "}
+                <span className="text-muted-foreground">{check.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400" role="status">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Every readability check passed.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Rules over the extracted text — contact details, recognised sections, quantified
+        results, filler phrases, length and file type. It describes this document, not any
+        particular employer&apos;s ATS.
+      </p>
+    </section>
   );
 }
 

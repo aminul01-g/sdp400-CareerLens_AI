@@ -107,6 +107,25 @@ export function useApplyToPosting() {
   });
 }
 
+export function useTrackPosting() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => postingsApi.track(id),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["tracker"] }),
+  });
+}
+
+export function useGenerateResumePack() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => postingsApi.resumePack(id),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["tracker"] });
+      invalidatePostings(client);
+    },
+  });
+}
+
 export function useWithdrawApplication() {
   const client = useQueryClient();
   return useMutation({
