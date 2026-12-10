@@ -170,6 +170,13 @@ whether the sentence says "I" or "we".
 Those claims do not change your score. They are there so you can see what the
 document says about you, and edit the CV if it says it badly.
 
+Above the proposals is an **ATS readability report**: how a parser is likely
+to read the extracted text — contact details present, Skills/Experience/
+Education sections recognised, quantified results counted, filler phrases
+flagged, length and file type — with a score per category and the evidence
+for every check. It describes this document's readability, not any
+particular employer's system, and it changes no score either.
+
 For each suggestion you set the proficiency yourself. Accepted skills are tagged
 `cv_extracted` in the database so you can tell later where a skill came from.
 
@@ -251,6 +258,39 @@ local steps, so it never fails and never blocks.
 
 For a full plan — weeks, tasks, a portfolio project and something to work
 through — use **Learning roadmap** in the AI assistant (section 8).
+
+## 7a. Tracking jobs and preparing an application
+
+**Job board** (`/jobs`) lists live vacancies. Where a posting maps to a
+career role, your match is the engine's own score for that role, with the
+matched and missing skills shown. On a posting page, signed in, the
+**Prepare your application** card sequences the tools for that one job:
+skill gap → roadmap → CV advice → mock interview (each preselected for the
+posting's role), then a **tailored resume pack** — your confirmed record
+ordered by the role's weights, downloadable as DOCX or Markdown, with the
+missing skills reported to you and kept out of the document. The pack is
+stored on your tracker entry, so the version you sent stays retrievable.
+
+**Job tracker** (in the sidebar) is your own pipeline for every job you are
+chasing, including ones found on bdjobs, LinkedIn or a company site. Track
+a board posting with one click, or add a job by hand, then move it through
+stages (`bookmarked → applying → applied → interviewing → offer`), set a
+follow-up date (overdue ones are flagged at the top), a contact and notes.
+Applications made through CareerLens keep their own auditable record on
+the board; the tracker is your personal record around all of them.
+
+**Saved searches** live at the bottom of the tracker page — and on the job
+board, "Save these filters as an alert" captures the filters you are
+looking at. A saved search shows its current live matches on demand, and
+when a matching posting is newly published you get an email (if alerts are
+on) — once per posting, never the same one twice.
+
+**Closing the learning loop.** On the recommendations page, **Your
+progress** graphs your top role's score across your stored runs. The loop
+is: complete roadmap tasks → on each completed task, record the skill it
+targeted at the proficiency you can honestly claim → re-run
+recommendations → watch the delta. The skill itself is never typed by
+you in that step; it comes from the task's verified gap.
 
 ## 8. The AI assistant
 

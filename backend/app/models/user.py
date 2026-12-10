@@ -32,6 +32,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from app.models.recommendation import RecommendationRun
     from app.models.resume import ResumeUpload
     from app.models.roadmap import LearningRoadmap
+    from app.models.tracker import JobTrackerEntry, SavedSearch
     from app.models.user_skill import UserSkill
 
 
@@ -77,9 +78,7 @@ class User(Base, TimestampMixin):
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    last_login_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the password last changed. Kept for the audit trail and for display.
     password_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -144,6 +143,12 @@ class User(Base, TimestampMixin):
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
     job_views: Mapped[list[JobView]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    tracker_entries: Mapped[list[JobTrackerEntry]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+    saved_searches: Mapped[list[SavedSearch]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
 

@@ -143,6 +143,28 @@ def send_verification_email(to: str, name: str, link: str) -> str:
     return send(to, "Confirm your CareerLens AI account", body)
 
 
+def send_job_alert(
+    to: str,
+    name: str,
+    *,
+    search_name: str,
+    posting_title: str,
+    company_name: str,
+    location: str,
+    posting_id: int,
+) -> str:
+    """A saved search matched a newly published posting."""
+    body = (
+        f"Hello {name or 'there'},\n\n"
+        f"A job matching your saved search \"{search_name}\" was just published:\n\n"
+        f"{posting_title} at {company_name} ({location})\n"
+        f"Open it in CareerLens: /jobs/{posting_id}\n\n"
+        "You are receiving this because email alerts are on for that saved search. "
+        "Turn them off any time from the tracker page.\n"
+    )
+    return send(to, f"New matching job: {posting_title}", body)
+
+
 def send_password_reset_email(to: str, name: str, link: str) -> str:
     """The "reset your password" message."""
     body = (

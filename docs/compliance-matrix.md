@@ -38,7 +38,7 @@ named. Where a plan task is cited, the citation is to the task in
 | **Tailwind CSS** | Unmodified `tailwind.config.ts` + `app/globals.css`; 25 shadcn components retained byte-identically | `frontend/tailwind.config.ts`, `frontend/src/components/ui/**` | ✅ |
 | TypeScript | Next.js TypeScript config; build clean | `frontend/tsconfig.json`; `npx tsc --noEmit` → 0 errors | ✅ |
 | Python 3 | Python 3.12 | `backend/.python-version` (`3.12`); `backend/requirements.txt:1-13` (why 3.12) | ✅ |
-| **FastAPI** | `app/main.py` factory, 25 `APIRouter`s, **129 operations over 95 paths** | `backend/app/main.py:create_app`; `backend/app/api/router.py`; count from `app.openapi()` | ✅ *(exceeds the plan's estimate of 61)* |
+| **FastAPI** | `app/main.py` factory, 26 `APIRouter`s, **143 operations over 105 paths** | `backend/app/main.py:create_app`; `backend/app/api/router.py`; count from `app.openapi()` | ✅ *(exceeds the plan's estimate of 61)* |
 | **SQLAlchemy** | 2.0 `DeclarativeBase`, `Mapped[]`, `SessionLocal` | `backend/app/db/base.py`, `backend/app/db/session.py` | ✅ |
 | **Pydantic** | `schemas/` with separate Create/Update/Read per domain | `backend/app/schemas/{auth,profile,skill,project,education,job,recommendation,cv,dashboard}.py` | ✅ |
 | **JWT** authentication | PyJWT HS256, explicit `exp`, `sub`, `role` | `backend/app/core/security.py`; `test_auth.py::test_token_issued_now_is_valid_now` | ✅ |
@@ -55,7 +55,7 @@ named. Where a plan task is cited, the citation is to the task in
 | Postman | OpenAPI UI at `/docs` covers the same need | `http://localhost:8000/docs` → 200 | ✅ *(substituted, as the plan permits)* |
 | Figma / draw.io | No Figma file; `docs/erd.md` is Mermaid, rendered from the live catalogue | `docs/erd.md:6` (` ```mermaid ` block) | ✅ *(substituted)* |
 | Jupyter Notebook | **Not produced.** The weight sweep was done as `evaluation/tuning.py` and is reproducible, tested and committed | `app/ml/evaluation/tuning.py`; `tests/test_evaluation.py::test_sweep_covers_the_planned_range_and_holds_the_default` | ⬜ *(see note below)* |
-| **pytest** | **849 tests, 0 failures** — against a floor of 60 | `backend/tests/` (48 files); `python -m pytest` | ✅ |
+| **pytest** | **929 tests, 0 failures** — against a floor of 60 | `backend/tests/` (51 files); `python -m pytest` | ✅ |
 | **Browser suite** | **47 Playwright tests, 0 failures** (46 pass; the administrator spec is skipped without credentials) — axe over every route in both themes, a keyboard walkthrough, a reflow check, the full journey and the AI workspace | `frontend/e2e/`; `npm run test:e2e` | ✅ |
 | Browser testing | CRUD matrix and journey verified **over HTTP against the running container**, not through a browser | `docs/deployment.md:§11`; container journey recorded in `IMPLEMENTATION_PROGRESS.md` | ⚠️ *(no real-browser pass)* |
 | **Vercel** (frontend) | `vercel.json` + `NEXT_PUBLIC_API_URL` template | `frontend/vercel.json`, `frontend/.env.example` | ✅ *(config complete; not deployed)* |
@@ -124,6 +124,9 @@ required as a graded artefact, it is a small piece of work — but producing one
 | **Context signals** — recency, depth and level fit | `app/ml/signals.py`; folded into the coverage component, with the adjustments reported alongside the score | `test_signals.py` (29); `test_signals_api.py` (10) | ✅ *(beyond the proposal's scope)* |
 | **A community prior from use** | A bounded formula, not a fitted model; gated on a minimum sample size. Outcomes the user reports — applied, interviewed, offered — count for more than opinions, and are still self-reported | `app/services/feedback_service.py`; `test_feedback_loop.py` (14); `test_feedback_outcomes.py` (15) | ✅ *(beyond the proposal's scope)* |
 | **Section-aware CV extraction** | `app/ml/cv_sections.py`; a declared skill and a mentioned one are distinguishable | `test_cv_sections.py` (23) | ✅ *(beyond the proposal's scope)* |
+| **Closed loop: roadmap → skill → score delta** | A completed task records its stored gap slug at the learner's claimed proficiency (skill never caller-chosen, task must be complete); `GET /recommendations/progress` reads stored runs only | `app/services/roadmap_service.py::apply_task_skill`; `app/services/recommendation_service.py::progress`; `test_closed_loop.py` (6) | ✅ *(beyond the proposal's scope)* |
+| **ATS readability report** | Deterministic rules over extracted text (contact, sections, quantified results, filler, length, file type), per-category scores with evidence | `app/ml/ats_report.py`; `test_ats_report.py` (5) | ✅ *(beyond the proposal's scope)* |
+| **Personal job tracker, saved-search alerts, tailored resume pack** | Tracker snaps board postings or stands alone; publish-triggered + on-demand alerts, once per search; pack built from confirmed rows only, missing skills reported and excluded, stored on the tracker entry | `app/services/tracker_service.py`, `app/services/resume_pack_service.py`; `test_tracker.py` (6) | ✅ *(beyond the proposal's scope)* |
 | Unsupervised similarity + rule-based weighting, **not a trained classifier**, stated openly | no classifier anywhere; disclosed in two documents | no `joblib`/`pickle`/`predict`/`fit` in `app/`; `docs/evaluation_report.md` *Design honesty*; `docs/report.md` §5 | ✅ |
 
 ---
@@ -162,7 +165,7 @@ required as a graded artefact, it is a small piece of work — but producing one
 | 50–100 job listings with required skills and weights | 100 roles | `data/job_roles.json`; verified in the database | ✅ |
 | Sample CVs and 20+ labelled profiles; **only consented or anonymised** | 3 **fully synthetic** CVs; 26 synthetic profiles. No real personal data anywhere | `app/ml/evaluation/sample_cvs/`; `test_extraction_pipeline.py::test_no_real_contact_details_in_the_fixtures` (asserts the reserved `.invalid`/`example.com` convention) | ✅ |
 | Agile, six two-week sprints, shared backlog | git history on a published remote; **no external project board** | 11 commits grouped by phase; `git log --oneline` | ⚠️ *(the board is the open half of T002 — the repository itself is published)* |
-| Database creation with PostgreSQL schema, migrations, seed data | 24 tables, 13 migrations, 4 seed scripts | `alembic/versions/000*.py`; migrations applied and seeds run inside the container | ✅ |
+| Database creation with PostgreSQL schema, migrations, seed data | 31 tables, 16 migrations, 4 seed scripts | `alembic/versions/000*.py`; migrations applied and seeds run inside the container | ✅ |
 
 **On the samples.** The proposal permits consented **or anonymised** samples. The
 three committed CVs are stronger than anonymised: they are generated by

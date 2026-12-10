@@ -215,6 +215,19 @@ class RoadmapSummaryRead(BaseModel):
     progress_pct: float = 0.0
 
 
+class RoadmapSkillOutcomeRequest(BaseModel):
+    """``POST /api/ai/roadmaps/{id}/tasks/{task_key}/skill-outcome``.
+
+    The learner's own statement, after completing the task, of the level
+    they can now honestly claim for the skill the task targeted. The skill
+    itself is *not* chosen by the caller: it comes from the completed
+    task's verified gap slug, so this endpoint cannot add a skill the
+    engine never reported missing.
+    """
+
+    proficiency: Annotated[int, Field(ge=1, le=5)] = 3
+
+
 class RoadmapTaskUpdate(BaseModel):
     """``PATCH /api/ai/roadmaps/{id}/tasks/{task_key}``."""
 

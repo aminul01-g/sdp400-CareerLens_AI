@@ -40,7 +40,9 @@ from app.schemas.job_posting import (
     StatusChangeRequest,
 )
 from app.schemas.pagination import PageParamsDep, build_page
+from app.schemas.tracker import ResumePackRead, TrackerEntryRead
 from app.services import job_posting_service as svc
+from app.services import resume_pack_service, tracker_service
 
 # ---- Public board ----------------------------------------------------------
 public_router = APIRouter(prefix="/postings", tags=["postings"])
@@ -190,6 +192,78 @@ def apply_to_posting(
     )
 
 
+@member_router.post(
+    "/{posting_id}/track",
+    response_model=TrackerEntryRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add this posting to my personal job tracker",
+    responses={404: {"description": "No such (visible) posting"}},
+)
+def track_posting(posting_id: int, db: DbSession, user: CurrentUser) -> TrackerEntryRead:
+    """Snapshot the posting into the caller's pipeline. Tracking the same
+    posting twice returns the existing entry instead of a duplicate."""
+    from app.schemas.tracker import TrackerEntryCreate
+
+    posting = svc.get_public_posting(db, posting_id)
+    return tracker_service.create_entry(db, user, TrackerEntryCreate(job_posting_id=posting.id))
+
+
+@member_router.post(
+    "/{posting_id}/resume-pack",
+    response_model=ResumePackRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Generate a tailored resume pack for this posting and store it on my tracker entry",
+    responses={404: {"description": "No such (visible) posting"}},
+)
+def generate_resume_pack(posting_id: int, db: DbSession, user: CurrentUser) -> ResumePackRead:
+    """Deterministic: the confirmed profile ordered by this role's weights.
+
+    Nothing is rewritten and nothing is invented — the role's missing
+    skills come back in the response and stay out of the document.
+    """
+    posting = svc.get_public_posting(db, posting_id)
+    return resume_pack_service.generate_for_posting(db, user, posting)
+
+
+@member_router.get(
+    "/{posting_id}/resume-pack/download",
+    summary="Download the stored tailored resume pack (markdown or DOCX)",
+    responses={404: {"description": "No pack generated yet for this posting"}},
+)
+def download_resume_pack(
+    posting_id: int,
+    db: DbSession,
+    user: CurrentUser,
+    format: str = "md",
+) -> Response:
+    """The exact pack stored at generation time — not a regeneration, so
+    what was sent stays what downloads after the profile changes."""
+    from app.core.exceptions import NotFoundError
+
+    posting = svc.get_public_posting(db, posting_id)
+    markdown = resume_pack_service.stored_pack_markdown(db, user, posting)
+    if markdown is None:
+        raise NotFoundError("No resume pack has been generated for this posting yet.")
+    stem = (
+        f"{user.name.strip().replace(' ', '_') or 'resume'}"
+        f"-{posting.company_name.strip().replace(' ', '_')}"
+    )
+    if format == "docx":
+        payload = resume_pack_service.markdown_to_docx(markdown)
+        return Response(
+            content=payload,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument" ".wordprocessingml.document"
+            ),
+            headers={"Content-Disposition": f'attachment; filename="{stem}.docx"'},
+        )
+    return Response(
+        content=markdown.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.md"'},
+    )
+
+
 # ---- Admin control plane ----------------------------------------------------
 admin_router = APIRouter(prefix="/admin/postings", tags=["admin/postings"])
 
@@ -225,15 +299,11 @@ def list_postings_admin(
     summary="Create a draft posting",
     responses={422: {"description": "Validation failed"}},
 )
-def create_posting(
-    payload: JobPostingCreate, db: DbSession, admin: RequireAdmin
-) -> JobPostingRead:
+def create_posting(payload: JobPostingCreate, db: DbSession, admin: RequireAdmin) -> JobPostingRead:
     return svc.create_posting(db, payload, actor=admin)
 
 
-@admin_router.get(
-    "/{posting_id}/applications", summary="Applications received for one posting"
-)
+@admin_router.get("/{posting_id}/applications", summary="Applications received for one posting")
 def list_posting_applications(
     posting_id: int,
     params: PageParamsDep,
@@ -261,14 +331,18 @@ def set_application_status(
 
 
 @admin_router.get(
-    "/{posting_id}", response_model=JobPostingRead, responses={404: {"description": "No such posting"}}
+    "/{posting_id}",
+    response_model=JobPostingRead,
+    responses={404: {"description": "No such posting"}},
 )
 def get_posting_admin(posting_id: int, db: DbSession, _: RequireAdmin) -> JobPostingRead:
     return svc.to_read(db, svc.get_posting(db, posting_id))
 
 
 @admin_router.patch(
-    "/{posting_id}", response_model=JobPostingRead, responses={404: {"description": "No such posting"}}
+    "/{posting_id}",
+    response_model=JobPostingRead,
+    responses={404: {"description": "No such posting"}},
 )
 def update_posting(
     posting_id: int, payload: JobPostingUpdate, db: DbSession, admin: RequireAdmin
@@ -276,7 +350,9 @@ def update_posting(
     return svc.update_posting(db, posting_id, payload, actor=admin)
 
 
-def _transition(posting_id: int, target: PostingStatus, db: DbSession, admin: object) -> JobPostingRead:
+def _transition(
+    posting_id: int, target: PostingStatus, db: DbSession, admin: object
+) -> JobPostingRead:
     return svc.set_status(db, posting_id, target, actor=admin)  # type: ignore[arg-type]
 
 
@@ -284,7 +360,10 @@ def _transition(posting_id: int, target: PostingStatus, db: DbSession, admin: ob
     "/{posting_id}/publish",
     response_model=JobPostingRead,
     summary="Publish a draft/closed/archived posting",
-    responses={404: {"description": "No such posting"}, 422: {"description": "Deadline already passed"}},
+    responses={
+        404: {"description": "No such posting"},
+        422: {"description": "Deadline already passed"},
+    },
 )
 def publish_posting(posting_id: int, db: DbSession, admin: RequireAdmin) -> JobPostingRead:
     return _transition(posting_id, PostingStatus.PUBLISHED, db, admin)

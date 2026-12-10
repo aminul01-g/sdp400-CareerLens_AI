@@ -85,7 +85,7 @@ that will fail on its first real request.
 ## Tests
 
 ```bash
-python -m pytest                                  # 912 tests, ~235s
+python -m pytest                                  # 929 tests, ~315s
 python -m pytest tests/test_ranker.py -v
 python -m pytest -k ownership
 python -m pytest --cov=app --cov-report=term-missing

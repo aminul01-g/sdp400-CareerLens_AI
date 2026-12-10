@@ -134,18 +134,47 @@ today. Delete or archive them before any real use.
 | Area | Endpoints |
 |---|---|
 | Public | `GET /api/postings`, `GET /api/postings/facets`, `GET /api/postings/{id}`, `GET /api/postings/{id}/similar` |
-| Member | `POST /{id}/view`, `POST /{id}/save`, `GET /saved`, `GET /recent`, `POST /{id}/apply`, `GET /applications`, `POST /applications/{id}/withdraw` |
+| Member | `POST /{id}/view`, `POST /{id}/save`, `GET /saved`, `GET /recent`, `POST /{id}/apply`, `GET /applications`, `POST /applications/{id}/withdraw`, `POST /{id}/track`, `POST /{id}/resume-pack`, `GET /{id}/resume-pack/download` |
+| Tracker | `GET/POST /api/tracker`, `GET/PATCH/DELETE /api/tracker/{id}`, `GET/POST /api/tracker/alerts`, `DELETE /api/tracker/alerts/{id}` |
 | Admin | `GET/POST /api/admin/postings`, `GET/PATCH/DELETE /{id}`, `POST /{id}/publish|unpublish|close|archive`, `GET /{id}/applications`, `PATCH /applications/{id}` |
 
 Full reference: [`docs/api.md`](api.md) (generated). Schema:
-[`docs/erd.md`](erd.md) (generated, 29 tables).
+[`docs/erd.md`](erd.md) (generated, 31 tables).
+
+## Tracker, alerts and the resume pack
+
+Three candidate-side additions sit on top of the board:
+
+- **Personal job tracker** (`job_tracker_entry`, `/api/tracker`). A job in
+  the seeker's own pipeline — stage (`bookmarked → applying → applied →
+  interviewing → offer/accepted`, or rejected/withdrawn), contact,
+  follow-up date, notes, applied date. A board posting is snapshotted into
+  the tracker (`POST /api/postings/{id}/track`, idempotent per posting);
+  jobs found anywhere else are added by hand with an optional URL (the
+  posting schema's http(s) rule applies). The link back to the posting is
+  `ON DELETE SET NULL`: the pipeline outlives the listing.
+- **Saved-search alerts** (`saved_search`, `/api/tracker/alerts`). A named
+  filter set (keyword, category, location, type, workplace, seniority,
+  role, minimum salary, featured). Current matches are checkable on demand
+  (the tracker page and the jobs page's "save these filters as an alert"),
+  and publishing a posting mails every matching search whose
+  `email_alerts` is on — once per search, because `last_notified_at`
+  advances after the publish commit, so an alert failure can never fail a
+  publish. There is no scheduler: delivery is publish-triggered and
+  on-demand, nothing more.
+- **Tailored resume pack** (`POST /api/postings/{id}/resume-pack`). A
+  deterministic document built from the confirmed profile — skills ordered
+  by the linked role's weights, then experience, projects, education and
+  certifications exactly as stored. The role's missing skills are returned
+  to the user and kept out of the document. The markdown is stored on the
+  tracker entry and stays downloadable (Markdown or DOCX) as the version
+  that was sent.
 
 ## Known limitations / future work
 
-- **No saved-search alerts.** The natural next step (email a signed-in
-  user when a posting matching their saved filters appears) needs a
-  scheduler and delivery decision; the mail service exists, the trigger
-  does not. Deliberately not half-built.
+- **No scheduled alert sweeps, no digests.** Alerts are publish-triggered
+  plus on-demand matches; a periodic digest would need a scheduler this
+  single-region free-tier deployment does not have.
 - **No employer accounts.** Postings are admin-created, as the mission
   assumed. A company self-service portal would reuse the same tables
   with a `company_id` owner.

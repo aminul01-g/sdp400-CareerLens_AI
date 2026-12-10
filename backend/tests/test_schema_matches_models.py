@@ -79,7 +79,7 @@ def _live_constraints(session: Session) -> dict[str, set[str]]:
 def test_the_models_describe_every_table() -> None:
     import app.models  # noqa: F401
 
-    assert len(Base.metadata.tables) == 29, (
+    assert len(Base.metadata.tables) == 31, (
         "the schema has grown; the table count in "
         "app/models/__init__.py and in docs/erd.md has to follow"
     )
@@ -111,7 +111,8 @@ def test_the_database_has_no_constraint_the_models_do_not_declare(db: Session) -
             extra[table_name] = sorted(unexpected)
     assert not extra, (
         "the database has constraints the models do not declare, so "
-        "Base.metadata does not describe the live schema: " f"{extra}"
+        "Base.metadata does not describe the live schema: "
+        f"{extra}"
     )
 
 

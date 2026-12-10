@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, DbSession, rate_limit
 from app.schemas.cv import (
+    AtsReportRead,
     CvApplyRequest,
     CvApplyResult,
     ExtractedTextResponse,
@@ -98,6 +99,19 @@ def apply_upload(
     twice changes nothing the second time.
     """
     return cv_service.apply_import(db, user, upload_id, payload)
+
+
+@router.get(
+    "/{upload_id}/ats-report",
+    response_model=AtsReportRead,
+    summary="ATS readability report for one upload's extracted text",
+    responses={404: {"description": "Does not exist, or belongs to another user"}},
+)
+def get_ats_report(upload_id: int, db: DbSession, user: CurrentUser) -> AtsReportRead:
+    """Deterministic checks over the stored text — contact details,
+    recognised sections, quantified results, filler, length, file type.
+    Re-derived on every call, so it cannot drift from the document."""
+    return cv_service.get_ats_report(db, user, upload_id)
 
 
 @router.get(

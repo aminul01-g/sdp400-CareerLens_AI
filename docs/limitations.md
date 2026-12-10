@@ -259,10 +259,16 @@ bounded, honest about what it does not know. They do not assert that it is
   with no key present. It has never been exercised against a live provider.
 - **No mobile application.** The Next.js app is responsive and works on a phone
   viewport, but it is not a native app.
-- **No social or networking features**, no job board, no employer side, no
-  application tracking. These are excluded by proposal §18.9, and the compliance
-  matrix verifies their absence.
-- **No localisation.** English only, throughout.
+- **No social or networking features and no employer accounts.** Postings are
+  created by administrators; there is a public job board, internal/external
+  applications with a hiring pipeline, and a personal tracker for jobs found
+  anywhere — but companies cannot self-serve. Saved-search alerts fire when a
+  posting is published and are checkable on demand; there is no background
+  scheduler, so an alert about a search nobody publishes against is only ever
+  as fresh as the last publish.
+- **No localisation of the interface.** The UI is English throughout. AI
+  guidance can be generated in English or Bangla, and the CV extractor is
+  English-only.
 
 ## 6. What would raise confidence
 

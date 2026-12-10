@@ -29,9 +29,7 @@ class DetectedSkill(BaseModel):
     match_start: int | None = None
     match_end: int | None = None
     accepted: bool = False
-    already_confirmed: bool = Field(
-        default=False, description="The user already holds this skill."
-    )
+    already_confirmed: bool = Field(default=False, description="The user already holds this skill.")
     section: str | None = Field(
         default=None,
         description="The section of the CV the match was found in.",
@@ -112,6 +110,41 @@ class ProjectProposalRead(BaseModel):
     end_date: date | None = None
 
 
+class AtsCheckRead(BaseModel):
+    """One rule-based readability check on the extracted CV text."""
+
+    key: str
+    label: str
+    category: str
+    status: str  # "pass" | "warn" | "fail"
+    detail: str
+
+
+class AtsCategoryRead(BaseModel):
+    """Per-category score: pass = 1, warn = 0.25, fail = 0, averaged."""
+
+    name: str
+    score_pct: int = Field(..., ge=0, le=100)
+
+
+class AtsReportRead(BaseModel):
+    """How an ATS is likely to read this document.
+
+    A deterministic report over the extracted text — contact details,
+    recognised sections, quantified results, filler phrases, length and
+    file type — in the Jobscan shape (categories with a score each) but
+    with every check's evidence shown. It is a readability report, not a
+    prediction of any employer's system.
+    """
+
+    score_pct: int = Field(..., ge=0, le=100)
+    band: str
+    word_count: int
+    quantified_results: int
+    categories: list[AtsCategoryRead] = Field(default_factory=list)
+    checks: list[AtsCheckRead] = Field(default_factory=list)
+
+
 class ResumeUploadRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -133,6 +166,8 @@ class ResumeUploadRead(BaseModel):
     certification_proposals: list[CertificationProposalRead] = Field(default_factory=list)
     project_proposals: list[ProjectProposalRead] = Field(default_factory=list)
     work_history: list[WorkHistoryRead] = Field(default_factory=list)
+    # Populated on the detail view, re-derived from the stored text.
+    ats_report: AtsReportRead | None = None
 
 
 class WorkHistoryRead(BaseModel):
@@ -177,6 +212,7 @@ class UploadResponse(BaseModel):
     education_proposals: list[EducationProposalRead] = Field(default_factory=list)
     certification_proposals: list[CertificationProposalRead] = Field(default_factory=list)
     project_proposals: list[ProjectProposalRead] = Field(default_factory=list)
+    ats_report: AtsReportRead | None = None
     message: str
 
 

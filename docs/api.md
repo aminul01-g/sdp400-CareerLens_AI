@@ -4,7 +4,7 @@ Base URL in production: `https://<api-host>`
 Local: `http://localhost:8000`  
 Interactive schema: `/docs` (Swagger UI), `/redoc`, `/openapi.json`
 
-**95 paths, 129 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
+**105 paths, 143 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
 
 ## Conventions
 
@@ -496,6 +496,16 @@ Import everything accepted from this CV into the profile
 
 Apply the confirmation screen's selections in one call.
 
+#### `GET /api/cv/{upload_id}/ats-report`
+
+ATS readability report for one upload's extracted text
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+Deterministic checks over the stored text — contact details,
+
 #### `GET /api/cv/{upload_id}/text`
 
 The extracted plain text
@@ -517,6 +527,17 @@ Generate a ranked, explainable set of recommendations
 - Errors: `401, 409, 422, 429`
 
 Runs the deterministic engine and persists the run.
+
+#### `GET /api/recommendations/progress`
+
+Compatibility trend for one role across the caller's runs
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+- Query: `job_role_id`
+
+The closed-loop evidence, read from stored runs — never recomputed.
 
 #### `GET /api/recommendations/runs`
 
@@ -835,6 +856,16 @@ Record progress on one task
 
 Mark a task complete, add a note, or attach a portfolio link.
 
+#### `POST /api/ai/roadmaps/{roadmap_id}/tasks/{task_key}/skill-outcome`
+
+Record the skill a completed task earned, at the claimed proficiency
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 409, 422`
+
+Close the loop from learning to scoring.
+
 #### `GET /api/ai/status`
 
 Whether the AI layer is available on this deployment
@@ -943,6 +974,27 @@ Apply — externally (returns the employer's URL) or internally
 - Success: `201`
 - Errors: `404, 409, 422`
 
+#### `POST /api/postings/{posting_id}/resume-pack`
+
+Generate a tailored resume pack for this posting and store it on my tracker entry
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `404, 422`
+
+Deterministic: the confirmed profile ordered by this role's weights.
+
+#### `GET /api/postings/{posting_id}/resume-pack/download`
+
+Download the stored tailored resume pack (markdown or DOCX)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+- Query: `format`
+
+The exact pack stored at generation time — not a regeneration, so
+
 #### `POST /api/postings/{posting_id}/save`
 
 Toggle a bookmark on this posting
@@ -958,6 +1010,16 @@ Other live openings in the same category/company/role
 - Auth: bearer token
 - Success: `200`
 - Errors: `422`
+
+#### `POST /api/postings/{posting_id}/track`
+
+Add this posting to my personal job tracker
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `404, 422`
+
+Snapshot the posting into the caller's pipeline. Tracking the same
 
 #### `POST /api/postings/{posting_id}/view`
 
@@ -1242,7 +1304,16 @@ An admin cannot demote themselves.
 
 ## Every other operation
 
-None. Every published operation appears in a group above.
+These are in the schema but not in a group above. Listed explicitly so that adding a route without documenting it is visible in review:
+
+- `GET /api/tracker`
+- `POST /api/tracker`
+- `GET /api/tracker/alerts`
+- `POST /api/tracker/alerts`
+- `DELETE /api/tracker/alerts/{search_id}`
+- `GET /api/tracker/{entry_id}`
+- `PATCH /api/tracker/{entry_id}`
+- `DELETE /api/tracker/{entry_id}`
 
 ## Verifying this document
 

@@ -100,9 +100,7 @@ def get_public_posting(db: Session, posting_id: int) -> JobPosting:
     return posting
 
 
-def _engagement(
-    db: Session, posting_ids: list[int]
-) -> dict[int, tuple[int, int, int]]:
+def _engagement(db: Session, posting_ids: list[int]) -> dict[int, tuple[int, int, int]]:
     """(views, saves, applications) per posting, in three grouped queries."""
     if not posting_ids:
         return {}
@@ -133,10 +131,7 @@ def _engagement(
             .group_by(JobApplication.job_posting_id)
         ).all()
     }
-    return {
-        pid: (views.get(pid, 0), saves.get(pid, 0), apps.get(pid, 0))
-        for pid in posting_ids
-    }
+    return {pid: (views.get(pid, 0), saves.get(pid, 0), apps.get(pid, 0)) for pid in posting_ids}
 
 
 def _user_flags(
@@ -167,25 +162,19 @@ def _user_flags(
 def _skill_names(db: Session, skill_ids: list[int]) -> dict[int, str]:
     if not skill_ids:
         return {}
-    rows = db.execute(
-        select(Skill.id, Skill.name).where(Skill.id.in_(skill_ids))
-    ).all()
+    rows = db.execute(select(Skill.id, Skill.name).where(Skill.id.in_(skill_ids))).all()
     result: dict[int, str] = {}
     for skill_id, name in rows:
         result[int(skill_id)] = str(name)
     return result
 
 
-def match_for_posting(
-    db: Session, user: User | None, posting: JobPosting
-) -> MatchInfo | None:
+def match_for_posting(db: Session, user: User | None, posting: JobPosting) -> MatchInfo | None:
     """The explainable match, or ``None`` when there is nothing honest to show."""
     return _match_map(db, user, [posting]).get(posting.id)
 
 
-def _match_map(
-    db: Session, user: User | None, postings: list[JobPosting]
-) -> dict[int, MatchInfo]:
+def _match_map(db: Session, user: User | None, postings: list[JobPosting]) -> dict[int, MatchInfo]:
     if user is None:
         return {}
     role_ids = sorted({p.job_role_id for p in postings if p.job_role_id is not None})
@@ -250,9 +239,7 @@ def _match_map(
         ).all()
         by_role: dict[int, list[tuple[int, str, Decimal]]] = {}
         for req, skill_name in req_rows:
-            by_role.setdefault(req.job_role_id, []).append(
-                (req.skill_id, skill_name, req.weight)
-            )
+            by_role.setdefault(req.job_role_id, []).append((req.skill_id, skill_name, req.weight))
         for posting in postings:
             if posting.id in matches or posting.job_role_id is None:
                 continue
@@ -318,9 +305,7 @@ def to_summary(
     )
 
 
-def to_read(
-    db: Session, posting: JobPosting, *, user: User | None = None
-) -> JobPostingRead:
+def to_read(db: Session, posting: JobPosting, *, user: User | None = None) -> JobPostingRead:
     saved, applied = _user_flags(db, user, [posting.id])
     summary = to_summary(
         db,
@@ -365,9 +350,7 @@ def _role_titles(db: Session, postings: list[JobPosting]) -> dict[int, str]:
     role_ids = sorted({p.job_role_id for p in postings if p.job_role_id is not None})
     if not role_ids:
         return {}
-    rows = db.execute(
-        select(JobRole.id, JobRole.title).where(JobRole.id.in_(role_ids))
-    ).all()
+    rows = db.execute(select(JobRole.id, JobRole.title).where(JobRole.id.in_(role_ids))).all()
     result2: dict[int, str] = {}
     for role_id, title in rows:
         result2[int(role_id)] = str(title)
@@ -494,9 +477,7 @@ def list_public(
     }
 
     if sort == "match" and user is not None:
-        rows = list(
-            db.scalars(select(JobPosting).where(*conditions)).all()
-        )
+        rows = list(db.scalars(select(JobPosting).where(*conditions)).all())
         summaries = _summaries(db, rows, user=user)
         summaries.sort(
             key=lambda s: (
@@ -507,9 +488,7 @@ def list_public(
         )
         return len(summaries), summaries[offset : offset + limit]
 
-    total = int(
-        db.scalar(select(func.count()).select_from(JobPosting).where(*conditions)) or 0
-    )
+    total = int(db.scalar(select(func.count()).select_from(JobPosting).where(*conditions)) or 0)
     order = ordered_sorts.get(sort, ordered_sorts["newest"])
     rows = list(
         db.scalars(
@@ -531,10 +510,7 @@ def facets(db: Session) -> PostingFacets:
 
     def counts(column, extra=None):
         stmt = (
-            select(column, func.count())
-            .where(live)
-            .group_by(column)
-            .order_by(func.count().desc())
+            select(column, func.count()).where(live).group_by(column).order_by(func.count().desc())
         )
         if extra is not None:
             stmt = stmt.where(extra)
@@ -622,9 +598,7 @@ def list_saved(
     db: Session, user: User, *, limit: int = 20, offset: int = 0
 ) -> tuple[int, list[JobPostingSummary]]:
     total = int(
-        db.scalar(
-            select(func.count()).select_from(SavedJob).where(SavedJob.user_id == user.id)
-        )
+        db.scalar(select(func.count()).select_from(SavedJob).where(SavedJob.user_id == user.id))
         or 0
     )
     rows = list(
@@ -640,9 +614,7 @@ def list_saved(
     return total, _summaries(db, rows, user=user)
 
 
-def recent_views(
-    db: Session, user: User, *, limit: int = 5
-) -> list[JobPostingSummary]:
+def recent_views(db: Session, user: User, *, limit: int = 5) -> list[JobPostingSummary]:
     rows = list(
         db.scalars(
             select(JobPosting)
@@ -674,9 +646,7 @@ def apply(
     method = payload.method
     if method is None:
         method = (
-            ApplicationMethod.EXTERNAL
-            if posting.external_apply_url
-            else ApplicationMethod.INTERNAL
+            ApplicationMethod.EXTERNAL if posting.external_apply_url else ApplicationMethod.INTERNAL
         )
     if method == ApplicationMethod.EXTERNAL and not posting.external_apply_url:
         raise UnprocessableError(
@@ -697,7 +667,9 @@ def apply(
             method=method,
             status=ApplicationStatus.APPLIED,
             cover_message=payload.cover_message,
-            external_url=posting.external_apply_url if method == ApplicationMethod.EXTERNAL else None,
+            external_url=posting.external_apply_url
+            if method == ApplicationMethod.EXTERNAL
+            else None,
         )
         db.add(application)
         db.flush()
@@ -770,9 +742,7 @@ def list_applications(
     return total, [to_application_read(db, a) for a in rows]
 
 
-def withdraw_application(
-    db: Session, user: User, application_id: int
-) -> JobApplicationRead:
+def withdraw_application(db: Session, user: User, application_id: int) -> JobApplicationRead:
     application = db.scalar(
         select(JobApplication).where(
             JobApplication.id == application_id,
@@ -869,9 +839,7 @@ def update_posting(
         return to_read(db, posting)
     if "job_role_id" in changes:
         _validate_role_link(db, changes["job_role_id"])
-    if (
-        posting.salary_min is not None or "salary_min" in changes
-    ) and (
+    if (posting.salary_min is not None or "salary_min" in changes) and (
         posting.salary_max is not None or "salary_max" in changes
     ):
         new_min = changes.get("salary_min", posting.salary_min)
@@ -908,6 +876,7 @@ def set_status(
     db: Session, posting_id: int, target: PostingStatus, *, actor: User | None = None
 ) -> JobPostingRead:
     posting = get_posting(db, posting_id)
+    was_published = posting.status == PostingStatus.PUBLISHED
     if target == PostingStatus.PUBLISHED:
         if posting.is_expired:
             raise UnprocessableError(
@@ -928,12 +897,16 @@ def set_status(
     )
     db.commit()
     db.refresh(posting)
+    if target == PostingStatus.PUBLISHED and not was_published:
+        # After the commit, on purpose: an alert failure must never fail a
+        # publish, and last_notified_at advancing is its own transaction.
+        from app.services import tracker_service
+
+        tracker_service.notify_new_posting(db, posting)
     return to_read(db, posting)
 
 
-def delete_posting(
-    db: Session, posting_id: int, *, actor: User | None = None
-) -> None:
+def delete_posting(db: Session, posting_id: int, *, actor: User | None = None) -> None:
     posting = get_posting(db, posting_id)
     applications = int(
         db.scalar(
@@ -992,9 +965,7 @@ def list_admin(
                 JobPosting.slug.ilike(needle),
             )
         )
-    total = int(
-        db.scalar(select(func.count()).select_from(JobPosting).where(*conditions)) or 0
-    )
+    total = int(db.scalar(select(func.count()).select_from(JobPosting).where(*conditions)) or 0)
     rows = list(
         db.scalars(
             select(JobPosting)
@@ -1079,7 +1050,9 @@ def admin_stats(db: Session) -> dict[str, int]:
     ).all():
         counts[key.value if isinstance(key, PostingStatus) else str(key)] = int(value)
     return {
-        "published_postings": int(db.scalar(select(func.count()).select_from(JobPosting).where(live)) or 0),
+        "published_postings": int(
+            db.scalar(select(func.count()).select_from(JobPosting).where(live)) or 0
+        ),
         "draft_postings": int(counts.get(PostingStatus.DRAFT.value, 0)),
         "closed_postings": int(counts.get(PostingStatus.CLOSED.value, 0)),
         "archived_postings": int(counts.get(PostingStatus.ARCHIVED.value, 0)),

@@ -104,7 +104,8 @@ class Settings(BaseSettings):
     allowed_upload_extensions: str = ".pdf,.docx"
     allowed_upload_content_types: str = (
         "application/pdf,"
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
+        "application/wps-office.docx"
     )
 
     # ---- Recommendation engine ---------------------------------------

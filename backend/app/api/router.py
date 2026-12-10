@@ -30,6 +30,7 @@ from app.api.routes import (
     roadmap,
     skill_gap,
     skills,
+    tracker,
     work_history,
 )
 
@@ -50,6 +51,7 @@ api_router.include_router(job_postings.member_router)
 api_router.include_router(job_postings.public_router)
 api_router.include_router(job_postings.admin_router)
 api_router.include_router(cv.router)
+api_router.include_router(tracker.router)
 api_router.include_router(recommendations.router)
 api_router.include_router(skill_gap.router)
 api_router.include_router(work_history.router)

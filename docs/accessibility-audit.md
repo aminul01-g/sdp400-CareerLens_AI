@@ -113,6 +113,29 @@ Two pages failed WCAG 1.4.10 (Reflow):
   make the single column wider than the viewport. The grid items now carry
   `min-w-0`.
 
+#### 2e. The 2026 redesign re-audit
+
+The frontend was redesigned ("polished navy": new tokens in
+`frontend/app/globals.css`, a sidebar shell for signed-in screens, a new
+landing page). Every new text/background pair was contrast-checked by
+calculation (WCAG relative luminance) before being adopted — white on
+`--primary` 8.4:1, `--muted-foreground` on `--background` 5.4:1, dark-theme
+`--primary` as text 7.6:1 with navy text on it at 7.1:1 — and the axe run
+above re-measures them rendered. The redesign's own defects, all found by
+this suite and all fixed:
+
+* The landing page's score example wrapped `<dt>`/`<dd>` in an extra `<div>`,
+  which axe's `dlitem` rule rejects; the term and description are now direct
+  children of the `<dl>` item.
+* The amber match badge (`bg-amber-500/15 text-amber-700`) measured under
+  4.5:1 **on the tint** even though amber-700 passes on plain white; the
+  badge tier is now `amber-800` on the tint (6.3:1).
+* Job cards on the dashboard blew a one-column grid out to 392px at a 320px
+  viewport (the same `min-width: auto` trap as the skills page); the card is
+  `min-w-0` and the dashboard list is an explicit `grid-cols-1`.
+* The new header theme toggle crowded the public header past 320px when
+  signed in; the wordmark now collapses to its icon below 400px there.
+
 ### 3. Manual review, by hand
 
 The things a linter cannot judge were read and checked directly:

@@ -39,6 +39,7 @@ from app.models.recommendation_feedback import (
 from app.models.resume import ResumeDetectedSkill, ResumeUpload
 from app.models.roadmap import LearningRoadmap, LearningRoadmapTask
 from app.models.skill import SKILL_CATEGORIES, Skill, SkillAlias
+from app.models.tracker import JobTrackerEntry, SavedSearch, TrackerStage
 from app.models.user import User, UserRole
 from app.models.user_skill import SkillSource, UserSkill
 from app.models.work_history import WorkHistory, WorkHistorySource
@@ -61,6 +62,7 @@ __all__ = [
     "JobPosting",
     "JobRole",
     "JobRoleSkill",
+    "JobTrackerEntry",
     "JobView",
     "LearningRoadmap",
     "LearningRoadmapTask",
@@ -76,10 +78,12 @@ __all__ = [
     "ResumeUpload",
     "SalaryPeriod",
     "SavedJob",
+    "SavedSearch",
     "Skill",
     "SkillAlias",
     "SkillSource",
     "TokenPurpose",
+    "TrackerStage",
     "User",
     "UserRole",
     "UserSkill",
@@ -95,6 +99,6 @@ __all__ = [
 #: deployment-wide limit rather than a per-process one.
 CORE_TABLE_COUNT = 14
 # 29 = 25 + job_posting, saved_job, job_application, job_view
-# (0015_job_postings.py).
-TOTAL_TABLE_COUNT = 29
-
+# (0015_job_postings.py). 31 = 29 + job_tracker_entry, saved_search
+# (0016_tracker_and_alerts.py).
+TOTAL_TABLE_COUNT = 31

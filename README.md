@@ -34,6 +34,9 @@ Built for SDP400. Runs entirely on your machine with `docker compose up`.
 | **Evaluation** | 26 hand-labelled profiles; top-3 hit rate 1.000 against a committed threshold of 0.75 |
 | **AI career assistant** *(optional)* | A mentor that answers from your own record, learning roadmaps with a portfolio project, a job-description analyser, a CV advisor and a mock interview — in **English or Bangla** |
 | **Job board** | Real vacancies (`/jobs`) layered over the roles: search, filters, salary, deadlines, external Apply with a leaving-CareerLens confirmation, internal applications with a hiring pipeline, saved jobs and recently viewed — each linked posting shows its explainable engine match |
+| **Closed loop** | Complete a roadmap task → record the verified skill it targeted at your claimed proficiency → re-run; your progress trend reads the delta back from stored runs |
+| **ATS readability** | Deterministic report on every CV upload: contact details, recognised sections, quantified results, filler phrases, length and file type — every check shows its evidence |
+| **Tracker & alerts** | Personal pipeline for jobs found anywhere (stages, contacts, follow-up dates), saved-search alerts on publish and on demand, and a tailored resume pack per posting generated from your confirmed record only |
 | **No trained model** | A formula, chosen so every number in the UI can be checked by hand |
 
 ### The AI assistant, and what it is not
@@ -120,7 +123,7 @@ If you are **not** using Docker, see [`docs/tutorials.md`](docs/tutorials.md#1-s
 
 ```bash
 cd backend
-python -m pytest                      # 912 tests
+python -m pytest                      # 929 tests
 python -m app.ml.evaluation --check   # the evaluation, as a gate
 cd .. && python scripts/verify_compliance.py
 cd frontend && npm run build && npx eslint .
@@ -215,7 +218,7 @@ at the top of `backend/requirements.txt`.
 
 ## Engineering
 
-- **912 tests**, ruff and mypy clean.
+- **929 tests**, ruff and mypy clean.
 - **47 browser tests** (Playwright + axe) over the live application — 46 pass;
   the administrator spec is skipped unless `E2E_ADMIN_PASSWORD` is set.
 - **Determinism** is a stated acceptance criterion: the same input gives the same

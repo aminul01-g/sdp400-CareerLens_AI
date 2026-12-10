@@ -245,6 +245,19 @@ def test_upload_validates_type(
     assert response.status_code == expected, response.text
 
 
+def test_docx_with_wps_mime_alias_is_accepted(
+    cv_client: TestClient, docx_bytes: bytes
+) -> None:
+    """Linux mime-db reports .docx as application/wps-office.docx; a genuine
+    Word file must not be turned away for the browser's spelling of its type.
+    (Found by driving the real UI: Chromium sent exactly this type.)"""
+    response = cv_client.post(
+        "/api/cv/upload",
+        files={"file": ("cv.docx", docx_bytes, "application/wps-office.docx")},
+    )
+    assert response.status_code == 201, response.text
+
+
 def test_oversize_upload_returns_413(cv_client: TestClient) -> None:
     payload = b"%PDF-1.4\n" + b"0" * (6 * 1024 * 1024)
     response = cv_client.post(
