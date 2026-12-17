@@ -67,6 +67,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
 
+      - name: Migrate the application database
+        # test_erd.py inspects the live schema through app.db.session.engine,
+        # which reads DATABASE_URL — so that database needs its tables too.
+        env:
+          DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
+          JWT_SECRET_KEY: ci-secret-key-that-is-definitely-long-enough-123456
+        run: alembic upgrade head
+
       - name: Test suite with coverage
         env:
           DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
