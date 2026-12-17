@@ -1,7 +1,9 @@
-import { apiFetch } from "./client";
+import { apiFetch, downloadFile, saveBlob } from "./client";
 import type {
+  CoverLetter,
   SavedSearch,
   SavedSearchWithMatches,
+  TrackerAnalytics,
   TrackerEntry,
   TrackerStage,
 } from "./types";
@@ -34,6 +36,8 @@ export interface SavedSearchPayload {
   email_alerts?: boolean;
 }
 
+export type CoverLetterFormat = "md" | "docx";
+
 export const trackerApi = {
   list: (stage?: TrackerStage) =>
     apiFetch.get<TrackerEntry[]>("/tracker", stage ? { stage } : undefined),
@@ -43,6 +47,19 @@ export const trackerApi = {
   update: (id: number, body: Partial<TrackerEntryPayload>) =>
     apiFetch.patch<TrackerEntry>(`/tracker/${id}`, body),
   remove: (id: number) => apiFetch.delete<void>(`/tracker/${id}`),
+
+  analytics: () => apiFetch.get<TrackerAnalytics>("/tracker/analytics"),
+
+  coverLetter: (entryId: number) =>
+    apiFetch.get<CoverLetter>(`/tracker/${entryId}/cover-letter`),
+  generateCoverLetter: (entryId: number) =>
+    apiFetch.post<CoverLetter>(`/tracker/${entryId}/cover-letter`),
+  updateCoverLetter: (entryId: number, markdown: string) =>
+    apiFetch.put<CoverLetter>(`/tracker/${entryId}/cover-letter`, { markdown }),
+  downloadCoverLetter: async (entryId: number, format: CoverLetterFormat) => {
+    const result = await downloadFile(`/tracker/${entryId}/cover-letter/download`, { format });
+    saveBlob(result.blob, result.filename ?? `cover-letter.${format}`);
+  },
 
   alerts: () => apiFetch.get<SavedSearchWithMatches[]>("/tracker/alerts"),
   createAlert: (body: SavedSearchPayload) =>

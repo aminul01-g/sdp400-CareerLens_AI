@@ -37,10 +37,17 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class UserRole(StrEnum):
-    """The two roles the proposal requires (section 4.1, "User/Admin roles")."""
+    """Account roles.
+
+    ``user`` is the job seeker, ``admin`` the board operator, and
+    ``employer`` an organisation that submits postings for review and manages
+    applications to its own posts. An employer is never an admin: self-service
+    registration can only choose between ``user`` and ``employer``.
+    """
 
     USER = "user"
     ADMIN = "admin"
+    EMPLOYER = "employer"
 
 
 class User(Base, TimestampMixin):

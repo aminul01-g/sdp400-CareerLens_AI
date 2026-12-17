@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { errorMessage } from "@/lib/api/client";
-import { takeSessionNotice } from "@/lib/auth/session";
+import { getStoredUser, takeSessionNotice } from "@/lib/auth/session";
 import { loginSchema, type LoginInput } from "@/lib/schemas";
 
 function LoginForm() {
@@ -62,7 +62,8 @@ function LoginForm() {
       await login(parsed.data.email, parsed.data.password);
       // Send the user back to where the guard intercepted them, but only to a
       // same-origin path — an attacker-supplied absolute URL must not be honoured.
-      const target = from && from.startsWith("/") && !from.startsWith("//") ? from : "/dashboard";
+      const defaultTarget = getStoredUser()?.role === "employer" ? "/employer" : "/dashboard";
+      const target = from && from.startsWith("/") && !from.startsWith("//") ? from : defaultTarget;
       // A **full page load**, not a client-side route change.
       //
       // The header prefetches the protected routes, and Next.js prefetches them

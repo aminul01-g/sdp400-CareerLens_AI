@@ -93,6 +93,38 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return JSON.parse(text) as T;
 }
 
+/**
+ * Download a binary/text file with the bearer token.
+ *
+ * `request` assumes a JSON response, so file downloads go through this helper:
+ * it keeps the token handling and error normalisation identical, and returns
+ * the raw blob plus the server-provided filename when there is one.
+ */
+export async function downloadFile(
+  path: string,
+  query?: RequestOptions["query"],
+): Promise<{ blob: Blob; filename: string | null }> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(buildUrl(path, query), { headers });
+  if (!response.ok) throw await toApiError(response);
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return { blob: await response.blob(), filename: match?.[1] ?? null };
+}
+
+/** Trigger a browser download for a blob. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 export const apiFetch = {
   get: <T>(path: string, query?: RequestOptions["query"], signal?: AbortSignal) =>
     request<T>(path, { method: "GET", query, signal }),

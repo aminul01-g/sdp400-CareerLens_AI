@@ -8,7 +8,7 @@
  * field errors rather than a client-side guess.
  */
 
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "employer" | "admin";
 
 export interface Page<T> {
   total: number;
@@ -542,16 +542,18 @@ export interface AdminOverview {
   top_skills: { skill_id: number; name: string; category: string; role_count: number }[];
   published_postings?: number;
   draft_postings?: number;
+  pending_review_postings?: number;
   applications_total?: number;
   saves_total?: number;
   views_total?: number;
+  open_reports?: number;
 }
 
 // ---------------------------------------------------------------------------
 // Job postings (0015): real vacancies layered over the role knowledge base.
 // ---------------------------------------------------------------------------
 
-export type PostingStatus = "draft" | "published" | "closed" | "archived";
+export type PostingStatus = "draft" | "pending_review" | "published" | "closed" | "archived";
 export type EmploymentType = "full_time" | "part_time" | "contract" | "internship" | "freelance";
 export type WorkplaceType = "on_site" | "hybrid" | "remote";
 export type SalaryPeriod = "monthly" | "annual" | "hourly";
@@ -602,6 +604,43 @@ export interface JobPostingSummary {
   has_applied: boolean;
 }
 
+export interface TrustCheck {
+  key: string;
+  label: string;
+  status: "pass" | "warn" | "unknown";
+  detail: string;
+}
+
+export interface PostingTrust {
+  checks: TrustCheck[];
+  passed: number;
+  warnings: number;
+  unknown: number;
+  summary: string;
+}
+
+export type ReportReason = "scam" | "misleading" | "discriminatory" | "expired" | "other";
+export type ReportStatus = "open" | "reviewing" | "resolved" | "dismissed";
+
+export interface PostingReport {
+  id: number;
+  job_posting_id: number;
+  posting_title: string;
+  company_name: string;
+  posting_slug: string;
+  reporter_id: number | null;
+  reporter_name: string;
+  reporter_email: string;
+  reason: ReportReason;
+  details: string | null;
+  status: ReportStatus;
+  resolution_note: string | null;
+  reviewed_by_id: number | null;
+  reviewed_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
 export interface JobPosting extends JobPostingSummary {
   company_website: string | null;
   description: string;
@@ -610,6 +649,7 @@ export interface JobPosting extends JobPostingSummary {
   skills: string[];
   external_apply_url: string | null;
   updated_at: string | null;
+  trust: PostingTrust | null;
 }
 
 export interface JobPostingAdminSummary extends JobPostingSummary {
@@ -617,6 +657,8 @@ export interface JobPostingAdminSummary extends JobPostingSummary {
   saves_count: number;
   applications_count: number;
   updated_at: string | null;
+  employer_id: number | null;
+  employer_email: string | null;
 }
 
 export interface JobApplication {
@@ -696,6 +738,7 @@ export interface TrackerEntry {
   follow_up_date: string | null;
   applied_at: string | null;
   has_tailored_resume: boolean;
+  has_cover_letter: boolean;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -729,6 +772,55 @@ export interface ResumePack {
   tracker_entry_id: number | null;
   matched_skills: string[];
   missing_skills: string[];
+}
+
+export interface CoverLetter {
+  filename: string;
+  markdown: string;
+  tracker_entry_id: number | null;
+}
+
+export interface StageCount {
+  stage: TrackerStage;
+  count: number;
+}
+
+export interface RateMetric {
+  key: string;
+  label: string;
+  numerator: number;
+  denominator: number;
+  rate_pct: number | null;
+  definition: string;
+}
+
+export interface TrackerFollowUp {
+  id: number;
+  title: string;
+  company_name: string;
+  stage: TrackerStage;
+  follow_up_date: string;
+  days_overdue: number;
+}
+
+export interface TrackerStaleEntry {
+  id: number;
+  title: string;
+  company_name: string;
+  stage: TrackerStage;
+  applied_at: string | null;
+  updated_at: string | null;
+  days_stale: number;
+}
+
+export interface TrackerAnalytics {
+  total_entries: number;
+  active_entries: number;
+  stages: StageCount[];
+  rates: RateMetric[];
+  overdue_follow_ups: TrackerFollowUp[];
+  stale_applications: TrackerStaleEntry[];
+  stale_threshold_days: number;
 }
 
 export interface AdminUser {

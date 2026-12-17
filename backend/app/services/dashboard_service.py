@@ -207,9 +207,11 @@ def admin_overview(db: Session) -> AdminOverview:
     return AdminOverview(
         published_postings=posting_stats["published_postings"],
         draft_postings=posting_stats["draft_postings"],
+        pending_review_postings=posting_stats["pending_review_postings"],
         applications_total=posting_stats["applications_total"],
         saves_total=posting_stats["saves_total"],
         views_total=posting_stats["views_total"],
+        open_reports=posting_stats["open_reports"],
         role_count=_count(db, JobRole),
         active_role_count=_count(db, JobRole, JobRole.is_active.is_(True)),
         skill_count=_count(db, Skill),

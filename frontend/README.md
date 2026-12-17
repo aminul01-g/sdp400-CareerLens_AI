@@ -1,7 +1,10 @@
 # CareerLens AI — Frontend
 
-Next.js 16 App Router client for CareerLens AI. Twenty-six routes, all rendering,
-no mock data anywhere in the tree.
+Next.js 16 App Router client for CareerLens AI. Forty-four `page.tsx` screens across
+three route groups, all rendering, no mock data anywhere in the tree. Candidate
+screens include a vacancy board with posting checks and reporting, a tracker with
+pipeline analytics and a cover-letter studio; employers get a self-service portal
+and administrators a moderation queue.
 
 Five of them are the AI workspace — a career mentor, learning roadmaps, a job
 analyser, a mock interview and a CV advisor. They live under their own
@@ -48,7 +51,7 @@ npx eslint .       # lint
 ```
 
 `npm run build` matters more than `npm run dev`: it exercises the server component
-boundaries and the middleware, which a dev server tolerates and a build does not.
+boundaries and the proxy, which a dev server tolerates and a build does not.
 
 ## Scripts
 
@@ -66,26 +69,34 @@ layout, guard and data rules:
 
 | Group | Access | Contents |
 |---|---|---|
-| `app/(public)/` | Anyone | Landing, about, features, login, register |
-| `app/(app)/` | Signed in | Dashboard, profile, skills, projects, education, certifications, CV, recommendations, skill gap |
-| `app/(admin)/` | Admin role | Overview, users, job roles and weights, taxonomy, evaluation |
+| `app/(public)/` | Anyone | Landing, about, features, job board, feedback, login, register, password reset and email verification |
+| `app/(app)/` | Signed in | Dashboard, profile, skills, projects, education, certifications, CV, AI workspace, LLM settings, recommendations, skill gap, job tracker and analytics, employer portal (`/employer`, `/employer/new`, `/employer/postings/[id]`) |
+| `app/(admin)/` | Admin role | Overview, users, job postings (including the pending-review queue), posting reports moderation, job roles and weights, taxonomy, feedback, audit log, evaluation |
 
-Shared screens live at `src/components/`. The 49 shadcn/ui components in
+Shared screens live at `src/components/`. The 25 shadcn/ui components in
 `src/components/ui/` are preserved **byte-identically** from the original design
 system — do not reformat them; they are not ours to churn.
 
-`src/middleware.ts` guards the route tree. It can only check for the *presence* of
-a token, because Edge middleware cannot call the database. The server layouts
+`src/proxy.ts` (the Next.js 16 Proxy convention, which replaces the deprecated
+`middleware.ts` file) guards the route tree. It can only check for the *presence*
+of a token, because it runs server-side and only sees cookies. The server layouts
 revalidate the session against the API, so **the layout check is the security
-boundary** and the middleware is a fast rejection. A client that forges the cookie
+boundary** and the proxy is a fast rejection. A client that forges the cookie
 still gets a 401 from the server-side check.
+
+`next.config.ts` serves a Content Security Policy and baseline security headers
+(`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+`Permissions-Policy`, and HSTS in production) on every route. The policy's
+`connect-src` is built from `NEXT_PUBLIC_API_URL`, so rebuild after changing the
+API origin. Because the public routes are statically rendered, `script-src` keeps
+`'unsafe-inline'`; a nonce policy would require making every route dynamic.
 
 ## The session, and why it is in a cookie
 
 The token is written to both `localStorage` and a cookie. The cookie exists
-purely so Edge middleware can read it; without the mirror, the middleware guards
-would be dead code that let an anonymous visitor into `/dashboard`, which is the
-defect they exist to prevent.
+purely so the proxy can read it; without the mirror, the proxy guards would be
+dead code that let an anonymous visitor into `/dashboard`, which is the defect
+they exist to prevent.
 
 ## Data layer
 
@@ -114,9 +125,9 @@ dashboard, not the whole cache.
 
 ## Design system
 
-Tailwind v4 with the tokens in `tailwind.config.ts`, plus the preserved shadcn/ui
-component set. `content` globs already include `./app/**`, so the App Router needs
-no Tailwind configuration change.
+Tailwind CSS v3 with the tokens in `app/globals.css` and `tailwind.config.ts`,
+plus the preserved shadcn/ui component set. `content` globs already include
+`./app/**`, so the App Router needs no Tailwind configuration change.
 
 Mock data — `mockRecommendations`, `mockStats`, `mockQuizData`, the hardcoded
 `12,847` / `94%` / `500+` figures, and the quiz — has all been removed.
@@ -128,7 +139,7 @@ Mock data — `mockRecommendations`, `mockStats`, `mockQuizData`, the hardcoded
 |---|---|
 | Every request 4xx in the browser | `NEXT_PUBLIC_API_URL` wrong, or set after the build. |
 | `useSearchParams` build error | Needs a `<Suspense>` boundary. The skills search has one. |
-| Middleware redirect loop | A cookie present but invalid; the server layout will 401. Check `/health`. |
+| Proxy redirect loop | A cookie present but invalid; the server layout will 401. Check `/health`. |
 | Changes not appearing | Editing a file the build does not watch. |
 | A shadcn component fails to build | It needs an explicit `'use client'`; a previous build toolchain tree-shook it away. |
 
@@ -148,8 +159,9 @@ Mock data — `mockRecommendations`, `mockStats`, `mockQuizData`, the hardcoded
 ## Deploying
 
 Push to the repository and import into Vercel. Root directory `frontend`;
-`vercel.json` supplies the build command and the security headers, so there is
-nothing else to configure.
+`vercel.json` supplies the build command and `next.config.ts` supplies the
+security headers and Content Security Policy, so there is nothing else to
+configure beyond the API URL below.
 
 Set one environment variable, before the first build:
 

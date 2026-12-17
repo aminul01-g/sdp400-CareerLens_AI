@@ -12,7 +12,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bookmark, Briefcase, Eye, Plus, Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,34 +26,12 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingRows } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { CompanyAvatar } from "@/features/jobs/JobPostingCard";
+import { PostingStatusBadge } from "@/features/jobs/PostingStatusBadge";
 import { formatSalary } from "@/features/jobs/jobFormat";
 import { errorMessage } from "@/lib/api/client";
 import type { JobPostingAdminSummary, PostingStatus } from "@/lib/api/types";
 import { useAdminPostings, useDeletePosting, usePostingTransition } from "@/lib/hooks/use-postings";
 import { toast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
-
-const STATUS_META: Record<PostingStatus, { label: string; className?: string }> = {
-  draft: { label: "Draft" },
-  published: { label: "Published" },
-  closed: { label: "Closed" },
-  archived: { label: "Archived" },
-};
-
-export function PostingStatusBadge({ posting }: { posting: Pick<JobPostingAdminSummary, "status" | "is_expired"> }) {
-  if (posting.status === "published" && posting.is_expired) {
-    return <Badge variant="destructive">Expired</Badge>;
-  }
-  const meta = STATUS_META[posting.status];
-  return (
-    <Badge
-      variant={posting.status === "published" ? "default" : "secondary"}
-      className={cn(posting.status === "draft" && "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400")}
-    >
-      {meta.label}
-    </Badge>
-  );
-}
 
 export default function AdminPostingsPage() {
   const router = useRouter();
@@ -142,6 +119,7 @@ export default function AdminPostingsPage() {
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             <SelectItem value="published">Published</SelectItem>
+            <SelectItem value="pending_review">Pending review</SelectItem>
             <SelectItem value="draft">Draft</SelectItem>
             <SelectItem value="closed">Closed</SelectItem>
             <SelectItem value="archived">Archived</SelectItem>
@@ -185,7 +163,10 @@ export default function AdminPostingsPage() {
                               <Link href={`/admin/postings/${posting.id}`} className="font-medium text-primary hover:underline">
                                 {posting.title}
                               </Link>
-                              <p className="text-xs text-muted-foreground">{posting.company_name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {posting.company_name}
+                                {posting.employer_email ? ` · submitted by ${posting.employer_email}` : ""}
+                              </p>
                             </div>
                           </div>
                         </TableCell>

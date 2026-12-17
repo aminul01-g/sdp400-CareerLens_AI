@@ -22,7 +22,8 @@ not offer.
 
 **No GPU, and no network at request time for the core.** Every model runs on
 CPU and is baked into the image. The *optional* AI layer is the one thing
-that reaches the network, and it is off unless a provider key is configured.
+that reaches the network, and it is off unless a deployment provider or a
+user-saved provider (hosted or keyless local) is configured.
 
 ## Setup
 
@@ -55,7 +56,7 @@ Then:
 
 ```bash
 alembic upgrade head
-python -m scripts.seed_taxonomy       # 250 skills, 1,159 alias surface forms
+python -m scripts.seed_taxonomy       # 250 skills, 1,016 normalised surface forms
 python -m scripts.seed_job_roles      # 100 roles, 1,234 weighted requirements
 python -m scripts.seed_admin          # reads ADMIN_EMAIL / ADMIN_PASSWORD
 ```
@@ -85,12 +86,14 @@ that will fail on its first real request.
 ## Tests
 
 ```bash
-python -m pytest                                  # 929 tests, ~315s
+python -m pytest                                  # 955 tests, ~7 min
 python -m pytest tests/test_ranker.py -v
 python -m pytest -k ownership
 python -m pytest --cov=app --cov-report=term-missing
 ruff check app tests scripts
 mypy app
+python -m scripts.check_live_provider             # optional; default local Ollama
+python -m scripts.dispatch_alerts --dry-run        # optional; alert catch-up preview
 ```
 
 No services need to be running. The suite creates `careerlens_test`, applies the
@@ -121,8 +124,8 @@ app/
 alembic/          Migrations. Never edit one that has been applied.
 data/             The knowledge base. skills_taxonomy.json, job_roles.json,
                   learning_resources.json (211 verified learning resources).
-scripts/          Seeds, doc generators, fixture generator.
-tests/            52 files, 912 tests.
+scripts/          Seeds, doc generators, fixture generator, live-provider check, alert sweep.
+tests/            56 files, 955 tests.
 ```
 
 Dependencies point downwards. A route that contains an `if` statement is a route
@@ -220,9 +223,11 @@ The key is read in `app/core/config.py` and nowhere else. It is never sent to
 the browser, never logged, and never included in a response — three checks in
 `../scripts/verify_compliance.py` and `tests/test_groq_service.py` say so.
 
-Without a key every route above answers `503 feature_disabled`, the interface
-shows an honest "not enabled on this deployment" panel, and the rest of the
-application is unaffected.
+Users can also save their own OpenAI-compatible provider (including a keyless
+local server such as Ollama) in LLM settings. Without either a deployment
+provider or a saved user provider, every route above answers
+`503 feature_disabled`, the interface shows an honest "not enabled on this
+deployment" panel, and the rest of the application is unaffected.
 
 ### What the model is and is not allowed to do
 

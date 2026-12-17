@@ -14,6 +14,8 @@ The properties under test, in the order they matter:
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -286,6 +288,21 @@ def test_a_local_keyless_endpoint_is_accepted(
     assert created["api_key_masked"] == ""
 
 
+def test_an_ipv6_loopback_local_endpoint_is_accepted(
+    client: TestClient, auth_client
+) -> None:
+    """``[::1]`` is loopback for a local model server, not a reserved address."""
+    auth_client()
+    created = _create(
+        client,
+        provider_key="ollama",
+        base_url="http://[::1]:11434/v1",
+        model="llama3.1",
+        api_key="",
+    )
+    assert created["base_url"] == "http://[::1]:11434/v1"
+
+
 def test_a_pasted_chat_completions_url_is_trimmed_to_the_base(
     client: TestClient, auth_client
 ) -> None:
@@ -336,6 +353,101 @@ def test_connection_test_proves_reachability_and_the_model_answers(
     # The named model was asked to answer, with the user's credential.
     assert groq.calls[0]["api_key"] == USER_SECRET
     assert groq.calls[0]["model"] == "openai/gpt-oss-120b"
+
+
+def test_a_keyless_local_provider_can_be_tested(
+    client: TestClient, auth_client, monkeypatch
+) -> None:
+    """A keyless endpoint (Ollama) must pass both steps without a credential.
+
+    Regression test: ``groq.complete`` used to reject an empty key even when
+    the preset declared ``requires_api_key=False``, so a reachable local model
+    server failed the connection test and every generation with 503.
+    """
+    auth_client()
+    seen: list[dict] = []
+
+    class _FakeResponse:
+        def __init__(self, payload: dict) -> None:
+            self._body = json.dumps(payload).encode()
+
+        def read(self) -> bytes:
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc) -> bool:
+            return False
+
+    def _open(request, timeout=None):
+        seen.append(
+            {
+                "method": request.get_method(),
+                "url": request.full_url,
+                "authorization": request.get_header("Authorization"),
+            }
+        )
+        if request.get_method() == "GET":
+            return _FakeResponse({"data": [{"id": "llama3.1"}]})
+        return _FakeResponse({"choices": [{"message": {"content": "OK"}}]})
+
+    monkeypatch.setattr(groq_client, "_urlopen", _open)
+    response = client.post(
+        "/api/ai/providers/test",
+        json={
+            "provider_key": "ollama",
+            "base_url": "http://localhost:11434/v1",
+            "model": "llama3.1",
+            "api_key": "",
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True, body
+    assert body["status"] == "ok"
+    assert [call["method"] for call in seen] == ["GET", "POST"]
+    assert all(call["authorization"] is None for call in seen)
+    assert seen[1]["url"] == "http://localhost:11434/v1/chat/completions"
+
+
+def test_a_connection_test_whose_host_resolves_privately_is_refused(
+    client: TestClient, auth_client, monkeypatch
+) -> None:
+    """A public-looking hostname that resolves inward must not be contacted."""
+    auth_client()
+
+    def _resolve(hostname, port, type=0):
+        import socket
+
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("10.0.0.5", port),
+            )
+        ]
+
+    def _must_not_open(*args, **kwargs):
+        raise AssertionError("the opener was reached despite the address guard")
+
+    monkeypatch.setattr(groq_client.socket, "getaddrinfo", _resolve)
+    monkeypatch.setattr(groq_client._OPENER, "open", _must_not_open)
+    response = client.post(
+        "/api/ai/providers/test",
+        json={
+            "provider_key": "custom",
+            "base_url": "https://internal.example/v1",
+            "model": "m",
+            "api_key": "k",
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is False
+    assert body["status"] == "invalid_request"
 
 
 def test_connection_test_reports_auth_failure_as_data(

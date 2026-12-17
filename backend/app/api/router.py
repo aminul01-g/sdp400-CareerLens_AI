@@ -48,7 +48,9 @@ api_router.include_router(jobs.admin_router)
 # Job postings: member literals (/saved, /applications) must register before
 # the public /postings/{id} capture, or "saved" is parsed as an id.
 api_router.include_router(job_postings.member_router)
+api_router.include_router(job_postings.employer_router)
 api_router.include_router(job_postings.public_router)
+api_router.include_router(job_postings.admin_reports_router)
 api_router.include_router(job_postings.admin_router)
 api_router.include_router(cv.router)
 api_router.include_router(tracker.router)

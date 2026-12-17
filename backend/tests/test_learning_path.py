@@ -6,7 +6,8 @@ without it." These tests are mostly about that promise holding.
 
 What is asserted here:
 
-* with no API key the LLM branch is never entered;
+* with no API key the LLM branch is never entered unless the provider is
+  explicitly keyless;
 * a provider failure of any kind degrades to the deterministic steps, and the
   provider's error text never reaches the caller;
 * the deterministic steps are a pure function of the gap report -- no clock, no
@@ -25,10 +26,11 @@ suite would catch either.
 from __future__ import annotations
 
 import json
-import urllib.request
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.ml import groq
 from app.ml.learning_path import (
     MAX_GUIDANCE_CHARS,
     MAX_STEPS,
@@ -174,10 +176,58 @@ def test_no_api_key_means_the_llm_is_never_called(monkeypatch) -> None:
     def explode(*args, **kwargs):  # pragma: no cover - must not run
         raise AssertionError("the LLM branch was entered without an API key")
 
-    monkeypatch.setattr(urllib.request, "urlopen", explode)
+    monkeypatch.setattr(groq, "_urlopen", explode)
     steps, generated_by = build_learning_path(SPEC, make_gap(), api_key="")
     assert generated_by == RULES
     assert [s["skill_name"] for s in steps] == ["Kubernetes", "Terraform", "Helm"]
+
+
+def test_a_saved_keyless_provider_generates_a_learning_path(
+    client: TestClient, auth_client, role_seed, monkeypatch
+) -> None:
+    """A local keyless provider is usable end to end, not silently skipped.
+
+    Regression test: the route resolved a usable keyless provider, but
+    ``build_learning_path`` treated the empty API key as "no provider" and
+    returned the deterministic fallback without ever calling it.
+    """
+    auth_client()
+    created = client.post(
+        "/api/ai/providers",
+        json={
+            "provider_key": "ollama",
+            "base_url": "http://localhost:11434/v1",
+            "model": "llama3.1",
+            "api_key": "",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    seen: dict[str, object] = {}
+    reply = fake_provider(
+        json.dumps([
+            {
+                "skill_name": "Python",
+                "guidance": "Work through the official tutorial.",
+            },
+        ])
+    )
+
+    def _open(request, timeout=None):
+        seen["authorization"] = request.get_header("Authorization")
+        seen["url"] = request.full_url
+        return reply(request, timeout)
+
+    monkeypatch.setattr(groq, "_urlopen", _open)
+    role_id = role_seed[0].id
+    response = client.post(f"/api/skill-gap/{role_id}/learning-path")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["generated_by"] == "llm:llama3.1"
+    assert body["steps"][0]["skill_name"] == "Python"
+    assert body["steps"][0]["guidance"] == "Work through the official tutorial."
+    assert seen["authorization"] is None
+    assert str(seen["url"]).endswith("/chat/completions")
 
 
 def test_empty_gap_skips_the_provider_even_with_a_key(monkeypatch) -> None:
@@ -186,7 +236,7 @@ def test_empty_gap_skips_the_provider_even_with_a_key(monkeypatch) -> None:
     def explode(*args, **kwargs):  # pragma: no cover - must not run
         raise AssertionError("the provider was called for a user with no skill gap")
 
-    monkeypatch.setattr(urllib.request, "urlopen", explode)
+    monkeypatch.setattr(groq, "_urlopen", explode)
     steps, generated_by = build_learning_path(SPEC, make_gap(missing=()), api_key=SECRET)
     assert steps == []
     assert generated_by == RULES
@@ -198,7 +248,7 @@ def test_provider_failure_degrades_to_the_fallback(monkeypatch) -> None:
     def explode(*args, **kwargs):
         raise OSError("connection refused to the provider")
 
-    monkeypatch.setattr(urllib.request, "urlopen", explode)
+    monkeypatch.setattr(groq, "_urlopen", explode)
     steps, generated_by = build_learning_path(SPEC, make_gap(), api_key=SECRET)
     assert generated_by == RULES
     assert steps == build_fallback_steps(make_gap())
@@ -216,7 +266,7 @@ def test_provider_error_text_never_reaches_the_caller(monkeypatch) -> None:
     def explode(*args, **kwargs):
         raise OSError(sensitive)
 
-    monkeypatch.setattr(urllib.request, "urlopen", explode)
+    monkeypatch.setattr(groq, "_urlopen", explode)
     steps, generated_by = build_learning_path(SPEC, make_gap(), api_key=SECRET)
     serialised = json.dumps({"steps": steps, "generated_by": generated_by})
     assert sensitive not in serialised
@@ -227,7 +277,7 @@ def test_provider_error_text_never_reaches_the_caller(monkeypatch) -> None:
 def test_unparseable_provider_output_degrades(monkeypatch) -> None:
     """A provider returning prose instead of JSON must not surface as an error."""
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider("I think you should probably learn Kubernetes first!"),
     )
     steps, generated_by = build_learning_path(SPEC, make_gap(), api_key=SECRET)
@@ -237,7 +287,7 @@ def test_unparseable_provider_output_degrades(monkeypatch) -> None:
 
 def test_valid_provider_output_is_used_when_parseable(monkeypatch) -> None:
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(json.dumps([
             {"skill_name": "Kubernetes", "guidance": "Work through the official concepts page."},
             {"skill_name": "Terraform", "guidance": "Provision a throwaway cluster first."},
@@ -252,7 +302,7 @@ def test_valid_provider_output_is_used_when_parseable(monkeypatch) -> None:
 def test_prose_wrapped_json_is_still_accepted(monkeypatch) -> None:
     """Models add preamble despite instructions; the parser should cope."""
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(
             "Sure! Here you go:\n"
             '[{"skill_name": "Helm", "guidance": "Install it and chart one service."}]\n'
@@ -271,7 +321,7 @@ def test_a_model_cannot_invent_a_skill(monkeypatch) -> None:
     user does not need and the plan would send them to learn the wrong thing.
     """
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(json.dumps([
             {"skill_name": "Rust", "guidance": "Learn it, it is very important."},
             {"skill_name": "Kubernetes", "guidance": "Start with the concepts page."},
@@ -288,7 +338,7 @@ def test_a_model_cannot_override_a_weight_or_tier(monkeypatch) -> None:
     shown on the gap screen.
     """
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(json.dumps([
             {
                 "skill_name": "Helm",
@@ -309,7 +359,7 @@ def test_a_model_cannot_override_a_weight_or_tier(monkeypatch) -> None:
 
 def test_oversized_guidance_is_truncated(monkeypatch) -> None:
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(json.dumps([
             {"skill_name": "Helm", "guidance": "x" * 5000},
         ])),
@@ -325,7 +375,7 @@ def test_provider_step_count_is_bounded(monkeypatch) -> None:
         for name in ("Kubernetes", "Terraform", "Helm")
     ]
     monkeypatch.setattr(
-        urllib.request, "urlopen", fake_provider(json.dumps(many * 100))
+        groq, "_urlopen", fake_provider(json.dumps(many * 100))
     )
     steps, _ = build_learning_path(SPEC, make_gap(), api_key=SECRET)
     assert len(steps) <= MAX_STEPS
@@ -334,7 +384,7 @@ def test_provider_step_count_is_bounded(monkeypatch) -> None:
 def test_empty_guidance_falls_back_to_the_tier_text(monkeypatch) -> None:
     """A model returning nothing useful still yields an explained step."""
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(json.dumps([{"skill_name": "Helm", "guidance": "   "}])),
     )
     steps, _ = build_learning_path(SPEC, make_gap(), api_key=SECRET)
@@ -344,7 +394,7 @@ def test_empty_guidance_falls_back_to_the_tier_text(monkeypatch) -> None:
 def test_skill_matching_is_case_insensitive(monkeypatch) -> None:
     """Real models capitalise differently; the plan should survive that."""
     monkeypatch.setattr(
-        urllib.request, "urlopen",
+        groq, "_urlopen",
         fake_provider(json.dumps([{"skill_name": "  kubernetes ", "guidance": "Concepts."}])),
     )
     steps, _ = build_learning_path(SPEC, make_gap(), api_key=SECRET)

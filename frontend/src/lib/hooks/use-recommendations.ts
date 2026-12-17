@@ -14,6 +14,7 @@ export const recommendationKeys = {
   all: ["recommendations"] as const,
   runs: ["recommendations", "runs"] as const,
   run: (id: number) => ["recommendations", "run", id] as const,
+  feedback: (id: number) => ["recommendations", "feedback", id] as const,
   progress: (jobRoleId?: number | null) =>
     ["recommendations", "progress", jobRoleId ?? "top"] as const,
 };
@@ -66,13 +67,23 @@ export function useRun(id: number | null) {
   });
 }
 
+/** The caller's own feedback for a stored run, keyed by job role id. */
+export function useRunFeedback(id: number | null) {
+  return useQuery({
+    queryKey: recommendationKeys.feedback(id ?? 0),
+    queryFn: () => recommendationsApi.feedback(id as number),
+    enabled: id != null,
+  });
+}
+
 /**
  * Record what the user thought of a role.
  *
- * The mutation invalidates the run so the card reflects the new state. It does
- * **not** regenerate the recommendations: the prior is applied at generation
- * time, and a regeneration would cost a full engine run and append a row to
- * the history for what is, from the user's point of view, a button press.
+ * The mutation invalidates the run's feedback so the card reflects the new
+ * state after a reload. It does **not** regenerate the recommendations: the
+ * prior is applied at generation time, and a regeneration would cost a full
+ * engine run and append a row to the history for what is, from the user's
+ * point of view, a button press.
  */
 export function useRecordFeedback(runId: number | null) {
   const client = useQueryClient();
@@ -80,7 +91,7 @@ export function useRecordFeedback(runId: number | null) {
     mutationFn: (input: { jobRoleId: number; action: FeedbackAction }) =>
       recommendationsApi.recordFeedback(runId as number, input.jobRoleId, input.action),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: recommendationKeys.run(runId ?? 0) });
+      void client.invalidateQueries({ queryKey: recommendationKeys.feedback(runId ?? 0) });
     },
   });
 }

@@ -45,6 +45,7 @@ export const registerSchema = z
     password: passwordSchema,
     confirmPassword: z.string().min(1, "Please confirm your password."),
     educationLevel: z.string().max(80).optional(),
+    accountType: z.enum(["user", "employer"]).default("user"),
     acceptTerms: z.literal(true, {
       errorMap: () => ({ message: "You must accept the terms to continue." }),
     }),

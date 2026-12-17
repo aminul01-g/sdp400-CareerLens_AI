@@ -68,6 +68,7 @@ def _enum(name: str, enum_cls: type[StrEnum]) -> SAEnum:
 
 class PostingStatus(StrEnum):
     DRAFT = "draft"
+    PENDING_REVIEW = "pending_review"
     PUBLISHED = "published"
     CLOSED = "closed"
     ARCHIVED = "archived"
@@ -107,6 +108,21 @@ class ApplicationStatus(StrEnum):
     WITHDRAWN = "withdrawn"
 
 
+class ReportReason(StrEnum):
+    SCAM = "scam"
+    MISLEADING = "misleading"
+    DISCRIMINATORY = "discriminatory"
+    EXPIRED = "expired"
+    OTHER = "other"
+
+
+class ReportStatus(StrEnum):
+    OPEN = "open"
+    REVIEWING = "reviewing"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"
+
+
 class JobPosting(Base, TimestampMixin):
     __tablename__ = "job_posting"
     __table_args__ = (
@@ -130,6 +146,7 @@ class JobPosting(Base, TimestampMixin):
         Index("ix_job_posting_job_role", "job_role_id"),
         Index("ix_job_posting_employment_type", "employment_type"),
         Index("ix_job_posting_deadline", "application_deadline"),
+        Index("ix_job_posting_employer", "employer_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -209,9 +226,16 @@ class JobPosting(Base, TimestampMixin):
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
+    # Set when an employer account submitted the posting; NULL for admin-created
+    # listings. SET NULL keeps the vacancy (and its application history) when
+    # the employer closes their account.
+    employer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
 
     job_role: Mapped[JobRole | None] = relationship(back_populates="job_postings")
     creator: Mapped[User | None] = relationship(foreign_keys=[created_by_id])
+    employer: Mapped[User | None] = relationship(foreign_keys=[employer_id])
     saved_by: Mapped[list[SavedJob]] = relationship(
         back_populates="job_posting", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -219,6 +243,9 @@ class JobPosting(Base, TimestampMixin):
         back_populates="job_posting", cascade="all, delete-orphan", passive_deletes=True
     )
     views: Mapped[list[JobView]] = relationship(
+        back_populates="job_posting", cascade="all, delete-orphan", passive_deletes=True
+    )
+    reports: Mapped[list[JobPostingReport]] = relationship(
         back_populates="job_posting", cascade="all, delete-orphan", passive_deletes=True
     )
 
@@ -310,6 +337,67 @@ class JobApplication(Base, TimestampMixin):
         return (
             f"<JobApplication id={self.id} user={self.user_id} "
             f"posting={self.job_posting_id} status={self.status}>"
+        )
+
+
+class JobPostingReport(Base, TimestampMixin):
+    """A candidate's report about a posting, reviewed by an administrator.
+
+    One report per (reporter, posting): duplicate reports return the existing
+    row rather than inflating the moderation queue. ``reporter_id`` is SET NULL
+    on account deletion so the safety record outlives the account. No score is
+    stored or inferred here — a human reviews the report and records a
+    disposition.
+    """
+
+    __tablename__ = "job_posting_report"
+    __table_args__ = (
+        UniqueConstraint(
+            "reporter_id",
+            "job_posting_id",
+            name="uq_job_posting_report_reporter_posting",
+        ),
+        CheckConstraint(
+            "details IS NULL OR length(trim(details)) > 0",
+            name="details_not_blank_if_present",
+        ),
+        Index("ix_job_posting_report_posting_status", "job_posting_id", "status"),
+        Index("ix_job_posting_report_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_posting_id: Mapped[int] = mapped_column(
+        ForeignKey("job_posting.id", ondelete="CASCADE"), nullable=False
+    )
+    reporter_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    reason: Mapped[ReportReason] = mapped_column(
+        _enum("report_reason", ReportReason), nullable=False
+    )
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[ReportStatus] = mapped_column(
+        _enum("report_status", ReportStatus),
+        nullable=False,
+        default=ReportStatus.OPEN,
+        server_default=ReportStatus.OPEN.value,
+    )
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    job_posting: Mapped[JobPosting] = relationship(back_populates="reports")
+    reporter: Mapped[User | None] = relationship(foreign_keys=[reporter_id])
+    reviewed_by: Mapped[User | None] = relationship(foreign_keys=[reviewed_by_id])
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return (
+            f"<JobPostingReport id={self.id} posting={self.job_posting_id} "
+            f"reason={self.reason} status={self.status}>"
         )
 
 

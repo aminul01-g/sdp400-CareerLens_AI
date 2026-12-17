@@ -47,13 +47,14 @@ Every clause of the proposal's §4.1 modules, with evidence.
 | Skill gap | `/api/skill-gap/{id}` | `test_gap_analysis.py` | Weight-ordered, tiered |
 | Work history | `/api/work-history` | `test_cv_sections.py` | Typed or read out of a CV, confirmed before it counts |
 | Admin | `/api/admin/*` | `test_crud.py`, `test_ownership.py` | Role-gated, 403 for a normal user |
+| Market additions *(beyond the proposal)* | `/api/postings/*`, `/api/tracker/*`, `/api/employer/*`, `/api/admin/posting-reports*` | `test_market_features.py`, `test_job_postings.py`, `test_tracker.py` | Employer portal with review gate, posting trust checks/reports, tracker analytics, cover-letter studio |
 
 Non-module additions: authentication (`/api/auth/*`, including verification and
 password reset), a public job catalogue, dashboard aggregates, the audit log,
 and optional feedback.
 
-**Totals:** 56 paths, 80 operations, 27 screens, 692 tests in 38 files, 92%
-statement coverage, ruff and mypy clean.
+**Totals:** 118 paths, 161 operations, 44 screens, 955 tests in 56 files,
+92% statement coverage, ruff and mypy clean.
 
 ## 3. Architecture
 
@@ -192,7 +193,7 @@ Full numbers, methodology and threats to validity in
 | Mean reciprocal rank | 0.840 | none set |
 | Mean compatibility of the expected role | 0.418 | none set |
 
-26 profiles across 20 distinct roles and 11 families, against 82 candidate roles.
+26 profiles across 20 distinct roles and 11 families, against 100 candidate roles.
 
 **The label set was built to be hard**, because a set where everything scores 90%
 tests nothing: five near-boundary profiles where a second role is defensible, a
@@ -242,25 +243,27 @@ indistinguishable from an unset value and silently falls back to the default.
 
 ## 9. Testing
 
-702 tests, 92% statement coverage, 0 failures, plus 38 browser tests.
+955 tests, 92% statement coverage, 0 failures, plus 56 Playwright tests
+(54 passed, 2 administrator specs skipped without credentials).
 
 | Area | File | Tests |
 |---|---|---|
 | CRUD for every module | `test_crud.py` | 36 |
+| Market features (cover letters, trust/reports, analytics, employer portal) | `test_market_features.py` | 12 |
 | Context signals (recency, depth, level) | `test_signals.py` | 29 |
-| Auth, roles, sessions | `test_auth.py` | 29 |
+| Auth, roles, sessions | `test_auth.py` | 38 |
 | Evaluation as a gate | `test_evaluation.py` | 28 |
 | Recommendations and explainability | `test_recommendations.py` | 26 |
-| Optional LLM path | `test_learning_path.py` | 26 |
+| Optional LLM path | `test_learning_path.py` | 29 |
 | Matching primitives | `test_matcher.py` | 23 |
-| CV sections and work history | `test_cv_sections.py` | 23 |
-| CV upload and error paths | `test_cv.py` | 22 |
+| CV sections and work history | `test_cv_sections.py` | 28 |
+| CV upload and error paths | `test_cv.py` | 26 |
 | Email verification and password reset | `test_account.py` | 18 |
-| Taxonomy integrity | `test_taxonomy.py` | 17 |
-| CV pipeline end to end | `test_extraction_pipeline.py` | 17 |
-| Error envelope | `test_error_envelope.py` | 17 |
+| Taxonomy integrity | `test_taxonomy.py` | 23 |
+| CV pipeline end to end | `test_extraction_pipeline.py` | 25 |
+| Error envelope | `test_error_envelope.py` | 24 |
 | Audit log | `test_audit_log.py` | 16 |
-| Skill extraction | `test_extractor.py` | 16 |
+| Skill extraction | `test_extractor.py` | 43 |
 | Determinism and ML purity | `test_determinism.py` | 15 |
 | Feedback loop and the community prior | `test_feedback_loop.py` | 14 |
 | Ranking and the total order | `test_ranker.py` | 14 |
@@ -273,7 +276,7 @@ indistinguishable from an unset value and silently falls back to the default.
 Two properties are enforced as **regression gates** rather than recorded once:
 
 - `python -m app.ml.evaluation --check` exits non-zero below a 0.75 top-3 hit rate.
-- `scripts/verify_compliance.py` fails on 32 repository-level violations.
+- `scripts/verify_compliance.py` fails on any of its 37 repository-level assertions.
 
 ## 10. Two bugs that only running the product found
 
@@ -316,7 +319,7 @@ against a schema it does not understand. The Dockerfile deliberately does not: a
 scaled replica would race a second migration, so there it is an explicit step.
 
 The offline fallback required by proposal §6.4 is `docker compose up`, verified to
-build the image, apply all eight migrations, seed, and serve a healthy container.
+build the image, apply the migrations, seed, and serve a healthy container.
 
 Full procedure, environment variable table, deploy order and rollback in
 [`deployment.md`](deployment.md).
@@ -388,7 +391,7 @@ Ordered by value per unit of effort, and none of it needs new architecture.
 
 ## 14. Compliance
 
-`scripts/verify_compliance.py` runs 34 assertions over the repository: no legacy
+`scripts/verify_compliance.py` runs 37 assertions over the repository: no legacy
 Flask code, no tracked secrets, no populated environment templates, no mock data,
 no predecessor branding in any source file, and the ML layer's import purity
 re-verified from outside the test suite.

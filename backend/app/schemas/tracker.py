@@ -93,6 +93,8 @@ class TrackerEntryRead(BaseModel):
     applied_at: date | None = None
     #: True once a tailored resume pack has been generated and stored.
     has_tailored_resume: bool = False
+    #: True once a cover letter draft or edit has been stored.
+    has_cover_letter: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -156,3 +158,71 @@ class ResumePackRead(BaseModel):
     tracker_entry_id: int | None = None
     matched_skills: list[str] = Field(default_factory=list)
     missing_skills: list[str] = Field(default_factory=list)
+
+
+class CoverLetterRead(BaseModel):
+    """A stored cover letter draft or the candidate's edited version."""
+
+    filename: str
+    markdown: str
+    tracker_entry_id: int | None = None
+
+
+class CoverLetterUpdate(BaseModel):
+    """Save the candidate's edited cover letter on a tracker entry."""
+
+    markdown: Annotated[str, Field(min_length=1, max_length=20000)]
+
+    @field_validator("markdown")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Cover letter must not be blank.")
+        return value
+
+
+class StageCount(BaseModel):
+    stage: TrackerStage
+    count: int
+
+
+class RateMetric(BaseModel):
+    """A rate that always exposes its numerator and denominator."""
+
+    key: str
+    label: str
+    numerator: int
+    denominator: int
+    rate_pct: float | None = None
+    definition: str
+
+
+class TrackerFollowUp(BaseModel):
+    id: int
+    title: str
+    company_name: str
+    stage: TrackerStage
+    follow_up_date: date
+    days_overdue: int
+
+
+class TrackerStaleEntry(BaseModel):
+    id: int
+    title: str
+    company_name: str
+    stage: TrackerStage
+    applied_at: date | None = None
+    updated_at: datetime | None = None
+    days_stale: int
+
+
+class TrackerAnalytics(BaseModel):
+    """Computed from the candidate's tracker rows only — no inferred scores."""
+
+    total_entries: int
+    active_entries: int
+    stages: list[StageCount] = Field(default_factory=list)
+    rates: list[RateMetric] = Field(default_factory=list)
+    overdue_follow_ups: list[TrackerFollowUp] = Field(default_factory=list)
+    stale_applications: list[TrackerStaleEntry] = Field(default_factory=list)
+    stale_threshold_days: int = 14

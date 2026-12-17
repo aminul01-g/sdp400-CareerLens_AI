@@ -159,6 +159,7 @@ def require_role(role: UserRole | str) -> Callable[[User], User]:
 
 
 RequireAdmin = Annotated[User, Depends(require_role(UserRole.ADMIN))]
+RequireEmployer = Annotated[User, Depends(require_role(UserRole.EMPLOYER))]
 RequireUser = Annotated[User, Depends(require_active_user)]
 
 

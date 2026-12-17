@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { TOKEN_COOKIE, USER_COOKIE } from "@/lib/api/config";
 
 /**
- * Route guards.
+ * Route guards, as the Next.js 16 Proxy convention.
  *
  * The predecessor app had **no** route guards at all — `App.tsx:75-123` registered
  * ten routes with no `<Navigate>` wrapper, so any visitor could open `/dashboard`
@@ -11,12 +11,13 @@ import { TOKEN_COOKIE, USER_COOKIE } from "@/lib/api/config";
  *
  * Two honest limitations, both consequences of keeping the existing UX:
  *
- * 1. The token is in `localStorage`, which `middleware.ts` (Edge runtime) cannot
- *    read. So this checks for *token presence* and lets the server-side layouts
- *    do the real work: `app/(app)/layout.tsx` and `app/(admin)/layout.tsx` are
- *    React server components that revalidate against the API before rendering.
- *    A guard that only checked presence would be trivially bypassed; a guard that
- *    checked the real session would need a cookie. See docs/report.md.
+ * 1. The token is in `localStorage`, which is client-only and therefore
+ *    invisible to `proxy.ts`. So this checks for *token presence* and lets the
+ *    server-side layouts do the real work: `app/(app)/layout.tsx` and
+ *    `app/(admin)/layout.tsx` are React server components that revalidate
+ *    against the API before rendering. A guard that only checked presence would
+ *    be trivially bypassed; a guard that checked the real session would need an
+ *    httpOnly cookie. See docs/report.md.
  * 2. The role check decodes the JWT payload without verifying the signature. It
  *    is a UX affordance that avoids rendering an admin shell to a `user`; the
  *    real enforcement is `require_role("admin")` on every `/api/admin/*` route,
@@ -40,6 +41,10 @@ const PROTECTED_PREFIXES = [
   "/roadmaps",
   "/job-analysis",
   "/interview",
+  "/tracker",
+  "/settings",
+  "/feedback",
+  "/employer",
 ];
 
 /** Routes that require the admin role. */
@@ -63,7 +68,7 @@ function isAdminToken(request: NextRequest): boolean {
   }
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   const isProtected = PROTECTED_PREFIXES.some(

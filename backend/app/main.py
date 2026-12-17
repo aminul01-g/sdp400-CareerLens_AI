@@ -30,24 +30,33 @@ from app.db.session import check_database_connection, engine
 logger = logging.getLogger("app.main")
 
 DESCRIPTION = """
-**CareerLens AI** — an AI-powered job and career recommendation system for
-AI/ML roles.
+**CareerLens AI** — an AI-powered job and career recommendation system.
 
 ### What this API does
 
 1. **Authentication** — register, log in, refresh, and manage a session with
    JWT bearer tokens and `user` / `admin` roles.
 2. **Profile CRUD** — headline, career goal, bio, links, education level.
-3. **Skill management** — skills are chosen from a curated taxonomy of AI/ML
+3. **Skill management** — skills are chosen from a curated taxonomy of 250
    skills (with aliases) and carry a proficiency from 1 to 5.
-4. **Projects, education, certifications** — full CRUD, all ownership-scoped.
+4. **Projects, education, certifications, work history** — full CRUD, all
+   ownership-scoped.
 5. **CV analysis** — upload a PDF or DOCX, extract its text, detect skills with
    spaCy phrase matching, and let the user confirm the result before anything
-   reaches their profile.
-6. **Recommendation** — rank AI/ML job roles with an explainable compatibility
-   score: `w1 * weighted skill coverage + w2 * TF-IDF cosine similarity`.
+   reaches their profile. Every upload also gets a deterministic ATS
+   readability report.
+6. **Recommendation** — rank job roles from a curated catalogue of 100 roles
+   with an explainable compatibility score: `w1 * weighted skill coverage + w2
+   * TF-IDF cosine similarity`. A ranking run is stored so it stays explainable.
 7. **Skill-gap analysis** — required skills of a target role minus the user's
    skills, ordered by importance weight.
+8. **Job board, applications, tracker and alerts** — browse vacancies, apply
+   with a hiring pipeline, track external applications privately, save searches
+   for alerts, and generate a tailored resume pack from confirmed records.
+9. **Optional AI career assistant** — a mentor, learning roadmaps, a job
+   analyser, a CV advisor and a mock interview. Each user can configure their
+   own OpenAI-compatible provider (hosted or a local keyless server such as
+   Ollama) in LLM settings, or use the deployment's environment provider.
 
 ### Design notes
 
@@ -56,8 +65,9 @@ AI/ML roles.
   deliberate design choice, disclosed in `docs/evaluation_report.md`.
 * **OCR is out of scope.** An image-only PDF returns `422` with a clear message
   rather than silently detecting zero skills.
-* **The optional LLM learning path is off by default.** No core endpoint depends
-  on it; with `LLM_ENABLED=false` it returns `503 feature_disabled`.
+* **The optional AI assistant is off by default.** No core endpoint depends on
+  it; when no provider is configured for the request, AI generation routes
+  return `503 feature_disabled`.
 """
 
 

@@ -15,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Bell, CalendarClock, ExternalLink, Loader2, Plus, Trash2,
+  Bell, CalendarClock, Download, ExternalLink, FileText, Loader2, Plus, Trash2,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -28,15 +28,25 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingRows } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { errorMessage } from "@/lib/api/client";
-import type { SavedSearchWithMatches, TrackerEntry, TrackerStage } from "@/lib/api/types";
+import { ApiError } from "@/lib/api/config";
+import { trackerApi } from "@/lib/api/tracker";
+import type {
+  SavedSearchWithMatches, TrackerAnalytics, TrackerEntry, TrackerStage,
+} from "@/lib/api/types";
 import {
   useCreateSavedSearch, useCreateTrackerEntry, useDeleteSavedSearch,
-  useDeleteTrackerEntry, useSavedSearches, useTrackerEntries, useUpdateTrackerEntry,
+  useDeleteTrackerEntry, useGenerateTrackerCoverLetter, useSavedSearches,
+  useTrackerAnalytics, useTrackerCoverLetter, useTrackerEntries,
+  useUpdateTrackerCoverLetter, useUpdateTrackerEntry,
 } from "@/lib/hooks/use-tracker";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -77,6 +87,7 @@ function followUpLabel(value: string | null): { text: string; overdue: boolean }
 export default function TrackerPage() {
   const entries = useTrackerEntries();
   const searches = useSavedSearches();
+  const analytics = useTrackerAnalytics();
   const create = useCreateTrackerEntry();
 
   const [title, setTitle] = React.useState("");
@@ -85,6 +96,7 @@ export default function TrackerPage() {
   const [stage, setStage] = React.useState<TrackerStage>("bookmarked");
   const [followUp, setFollowUp] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [letterEntryId, setLetterEntryId] = React.useState<number | null>(null);
 
   async function addEntry(event: React.FormEvent) {
     event.preventDefault();
@@ -108,6 +120,7 @@ export default function TrackerPage() {
   }
 
   const all = entries.data ?? [];
+  const letterEntry = all.find((entry) => entry.id === letterEntryId) ?? null;
   const due = all.filter(
     (entry) =>
       entry.follow_up_date &&
@@ -120,6 +133,12 @@ export default function TrackerPage() {
       <PageHeader
         title="My job tracker"
         description="Your own pipeline for every job you are chasing — board postings and jobs found anywhere else — with follow-up dates, contacts and the resume pack you sent."
+      />
+
+      <TrackerAnalyticsPanel
+        analytics={analytics.data}
+        isPending={analytics.isPending}
+        isError={analytics.isError}
       />
 
       <Card>
@@ -205,7 +224,13 @@ export default function TrackerPage() {
                   {inStage.length === 0 ? (
                     <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">Nothing here.</p>
                   ) : (
-                    inStage.map((entry) => <TrackerCard key={entry.id} entry={entry} />)
+                    inStage.map((entry) => (
+                      <TrackerCard
+                        key={entry.id}
+                        entry={entry}
+                        onOpenCoverLetter={() => setLetterEntryId(entry.id)}
+                      />
+                    ))
                   )}
                 </section>
               );
@@ -219,7 +244,11 @@ export default function TrackerPage() {
                 {all
                   .filter((entry) => CLOSED_STAGES.includes(entry.stage))
                   .map((entry) => (
-                    <TrackerCard key={entry.id} entry={entry} />
+                    <TrackerCard
+                      key={entry.id}
+                      entry={entry}
+                      onOpenCoverLetter={() => setLetterEntryId(entry.id)}
+                    />
                   ))}
               </div>
             </section>
@@ -228,11 +257,27 @@ export default function TrackerPage() {
       )}
 
       <SavedSearches searches={searches.data ?? []} isPending={searches.isPending} isError={searches.isError} onRetry={() => void searches.refetch()} />
+
+      {letterEntry ? (
+        <CoverLetterDialog
+          entry={letterEntry}
+          open={letterEntryId !== null}
+          onOpenChange={(open) => {
+            if (!open) setLetterEntryId(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function TrackerCard({ entry }: { entry: TrackerEntry }) {
+function TrackerCard({
+  entry,
+  onOpenCoverLetter,
+}: {
+  entry: TrackerEntry;
+  onOpenCoverLetter: () => void;
+}) {
   const update = useUpdateTrackerEntry();
   const remove = useDeleteTrackerEntry();
   const [stage, setStage] = React.useState<TrackerStage>(entry.stage);
@@ -293,9 +338,14 @@ function TrackerCard({ entry }: { entry: TrackerEntry }) {
             {entry.contact_email ? ` · ${entry.contact_email}` : ""}
           </p>
         ) : null}
-        {entry.has_tailored_resume ? (
-          <Badge variant="outline" className="font-normal">Resume pack stored</Badge>
-        ) : null}
+        <div className="flex flex-wrap gap-1.5">
+          {entry.has_tailored_resume ? (
+            <Badge variant="outline" className="font-normal">Resume pack stored</Badge>
+          ) : null}
+          {entry.has_cover_letter ? (
+            <Badge variant="outline" className="font-normal">Cover letter stored</Badge>
+          ) : null}
+        </div>
 
         <div className="flex items-center gap-2 pt-1">
           <Select value={stage} onValueChange={(v) => setStage(v as TrackerStage)}>
@@ -316,10 +366,13 @@ function TrackerCard({ entry }: { entry: TrackerEntry }) {
             className="h-8 flex-1 text-xs"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => void save()} disabled={!dirty || update.isPending}>
             {update.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
             Save
+          </Button>
+          <Button size="sm" variant="outline" onClick={onOpenCoverLetter}>
+            <FileText className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Cover letter
           </Button>
           <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}>
             <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Remove
@@ -476,5 +529,234 @@ function SavedSearches({
         </div>
       )}
     </section>
+  );
+}
+
+
+function TrackerAnalyticsPanel({
+  analytics,
+  isPending,
+  isError,
+}: {
+  analytics: TrackerAnalytics | undefined;
+  isPending: boolean;
+  isError: boolean;
+}) {
+  if (isPending) return <LoadingRows count={1} />;
+  if (isError || !analytics) {
+    return <ErrorState error={new Error("Pipeline analytics could not be loaded.")} />;
+  }
+
+  return (
+    <section aria-labelledby="analytics-heading" className="space-y-3">
+      <h2 id="analytics-heading" className="text-lg font-semibold">Pipeline analytics</h2>
+      <Card>
+        <CardContent className="space-y-5 p-4">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Tracked jobs</p>
+              <p className="text-2xl font-bold tabular-nums">{analytics.total_entries}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Still active</p>
+              <p className="text-2xl font-bold tabular-nums">{analytics.active_entries}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Overdue follow-ups</p>
+              <p className="text-2xl font-bold tabular-nums">{analytics.overdue_follow_ups.length}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Stale applications</p>
+              <p className="text-2xl font-bold tabular-nums">{analytics.stale_applications.length}</p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            {analytics.rates.map((rate) => (
+              <div key={rate.key} className="rounded-md border p-3">
+                <p className="text-xs font-medium text-muted-foreground">{rate.label}</p>
+                <p className="text-xl font-semibold tabular-nums">
+                  {rate.rate_pct == null ? "—" : `${rate.rate_pct}%`}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {rate.numerator} of {rate.denominator} entries
+                </p>
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{rate.definition}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Stage breakdown</p>
+            <div className="flex flex-wrap gap-1.5">
+              {analytics.stages.map((item) => (
+                <Badge key={item.stage} variant={item.count > 0 ? "secondary" : "outline"} className="font-normal">
+                  {STAGE_LABELS[item.stage]}: {item.count}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          {analytics.overdue_follow_ups.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Overdue follow-ups</p>
+              <ul className="space-y-1 text-sm">
+                {analytics.overdue_follow_ups.map((item) => (
+                  <li key={item.id} className="flex flex-wrap justify-between gap-2">
+                    <span>{item.title} — {item.company_name}</span>
+                    <span className="text-destructive">{item.days_overdue} day{item.days_overdue === 1 ? "" : "s"} overdue</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {analytics.stale_applications.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                No movement in over {analytics.stale_threshold_days} days
+              </p>
+              <ul className="space-y-1 text-sm">
+                {analytics.stale_applications.map((item) => (
+                  <li key={item.id} className="flex flex-wrap justify-between gap-2">
+                    <span>{item.title} — {item.company_name} ({STAGE_LABELS[item.stage]})</span>
+                    <span className="text-muted-foreground">{item.days_stale} days</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function CoverLetterDialog({
+  entry,
+  open,
+  onOpenChange,
+}: {
+  entry: TrackerEntry;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const letter = useTrackerCoverLetter(open ? entry.id : null);
+  const generate = useGenerateTrackerCoverLetter();
+  const update = useUpdateTrackerCoverLetter();
+  const [draft, setDraft] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [downloading, setDownloading] = React.useState<"md" | "docx" | null>(null);
+
+  React.useEffect(() => {
+    if (letter.data?.markdown) setDraft(letter.data.markdown);
+  }, [letter.data?.markdown]);
+
+  React.useEffect(() => {
+    if (!open) setError(null);
+  }, [open]);
+
+  const hasLetter = Boolean(letter.data?.markdown);
+  const notFound = letter.error instanceof ApiError && letter.error.isNotFound;
+  const dirty = hasLetter && draft !== letter.data?.markdown;
+
+  async function make() {
+    setError(null);
+    try {
+      await generate.mutateAsync(entry.id);
+      toast({ title: "Cover letter generated", description: "Review and edit it before sending." });
+    } catch (err) {
+      setError(errorMessage(err, "Could not generate a cover letter."));
+    }
+  }
+
+  async function save() {
+    setError(null);
+    try {
+      await update.mutateAsync({ entryId: entry.id, markdown: draft });
+      toast({ title: "Cover letter saved" });
+    } catch (err) {
+      setError(errorMessage(err, "Could not save the cover letter."));
+    }
+  }
+
+  async function download(format: "md" | "docx") {
+    setError(null);
+    setDownloading(format);
+    try {
+      await trackerApi.downloadCoverLetter(entry.id, format);
+    } catch (err) {
+      setError(errorMessage(err, "Could not download the cover letter."));
+    } finally {
+      setDownloading(null);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Cover letter — {entry.title}</DialogTitle>
+          <DialogDescription>
+            Built from your confirmed profile, this job&apos;s title and {entry.company_name}. Edit it freely — the version you save here is the version that downloads.
+          </DialogDescription>
+        </DialogHeader>
+
+        {letter.isPending && open ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading your cover letter…
+          </p>
+        ) : letter.isError && !notFound ? (
+          <p className="text-sm text-destructive" role="alert">
+            {errorMessage(letter.error, "Could not load the cover letter.")}
+          </p>
+        ) : !hasLetter ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              No cover letter has been generated for this tracked job yet. Generate a draft from your confirmed profile and the job details.
+            </p>
+            <Button onClick={() => void make()} disabled={generate.isPending}>
+              {generate.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : <FileText className="mr-2 h-4 w-4" aria-hidden="true" />}
+              Generate cover letter
+            </Button>
+            {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor={`cover-letter-${entry.id}`}>Cover letter</Label>
+              <Textarea
+                id={`cover-letter-${entry.id}`}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                rows={14}
+                maxLength={20000}
+                className="font-mono text-xs"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void save()} disabled={!dirty || update.isPending}>
+                {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                Save changes
+              </Button>
+              <Button variant="outline" onClick={() => void make()} disabled={generate.isPending}>
+                {generate.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                Regenerate
+              </Button>
+              <Button variant="outline" onClick={() => void download("md")} disabled={downloading !== null}>
+                <Download className="mr-2 h-4 w-4" aria-hidden="true" /> Markdown
+              </Button>
+              <Button variant="outline" onClick={() => void download("docx")} disabled={downloading !== null}>
+                <Download className="mr-2 h-4 w-4" aria-hidden="true" /> DOCX
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Only facts already in your confirmed profile are used. Missing details are not invented — add them to your profile, then regenerate.
+            </p>
+            {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

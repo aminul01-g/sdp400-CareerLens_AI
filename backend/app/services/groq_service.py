@@ -150,6 +150,7 @@ def run_chat(
         return groq.complete(
             messages,
             api_key=resolved.api_key,
+            requires_api_key=resolved.requires_api_key,
             model=resolved.model,
             base_url=resolved.base_url,
             timeout=resolved.timeout_seconds,
@@ -210,6 +211,7 @@ def run_structured(
                     json_schema=schema,
                     schema_name=schema_name,
                     api_key=resolved.api_key,
+                    requires_api_key=resolved.requires_api_key,
                     model=resolved.model,
                     base_url=resolved.base_url,
                     timeout=resolved.timeout_seconds,
@@ -222,6 +224,7 @@ def run_structured(
                 text = groq.complete(
                     _plain(),
                     api_key=resolved.api_key,
+                    requires_api_key=resolved.requires_api_key,
                     model=resolved.model,
                     base_url=resolved.base_url,
                     timeout=resolved.timeout_seconds,

@@ -1,14 +1,17 @@
-import { apiFetch } from "./client";
-import { API_BASE_URL, TOKEN_KEY } from "./config";
+import { apiFetch, downloadFile, saveBlob } from "./client";
 import type {
   ApplyResponse,
+  CoverLetter,
   JobApplication,
   JobPosting,
   JobPostingAdminSummary,
   JobPostingSummary,
   Page,
   PostingFacets,
+  PostingReport,
   PostingStatus,
+  ReportReason,
+  ReportStatus,
   ResumePack,
   TrackerEntry,
 } from "./types";
@@ -79,23 +82,37 @@ export const postingsApi = {
   track: (id: number) => apiFetch.post<TrackerEntry>(`/postings/${id}/track`),
   /** Generate (and store) the tailored resume pack for this posting. */
   resumePack: (id: number) => apiFetch.post<ResumePack>(`/postings/${id}/resume-pack`),
-  /**
-   * Download the stored pack as a file. The shared client parses JSON, so a
-   * binary/markdown download goes through fetch directly, with the token —
-   * the same pattern the CV upload uses in reverse.
-   */
+  /** Generate and store a truth-bounded cover letter on the tracker entry. */
+  coverLetter: (id: number) =>
+    apiFetch.post<CoverLetter>(`/postings/${id}/cover-letter`),
   downloadResumePack: async (id: number, format: "md" | "docx"): Promise<Blob> => {
-    const token =
-      typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_KEY) : null;
-    const response = await fetch(
-      `${API_BASE_URL}/api/postings/${id}/resume-pack/download?format=${format}`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : undefined },
-    );
-    if (!response.ok) {
-      throw new Error("No resume pack has been generated for this posting yet.");
-    }
-    return response.blob();
+    const result = await downloadFile(`/postings/${id}/resume-pack/download`, { format });
+    return result.blob;
   },
+  downloadCoverLetter: async (id: number, format: "md" | "docx"): Promise<void> => {
+    const result = await downloadFile(`/postings/${id}/cover-letter/download`, { format });
+    saveBlob(result.blob, result.filename ?? `cover-letter.${format}`);
+  },
+  report: (id: number, body: { reason: ReportReason; details?: string | null }) =>
+    apiFetch.post<PostingReport>(`/postings/${id}/report`, body),
+};
+
+export const employerApi = {
+  list: (query?: {
+    status?: PostingStatus;
+    page?: number;
+    page_size?: number;
+  }) => apiFetch.get<Page<JobPostingAdminSummary>>("/employer/postings", query),
+  get: (id: number) => apiFetch.get<JobPosting>(`/employer/postings/${id}`),
+  create: (body: JobPostingPayload) => apiFetch.post<JobPosting>("/employer/postings", body),
+  update: (id: number, body: Partial<JobPostingPayload>) =>
+    apiFetch.patch<JobPosting>(`/employer/postings/${id}`, body),
+  close: (id: number) => apiFetch.post<JobPosting>(`/employer/postings/${id}/close`),
+  remove: (id: number) => apiFetch.delete<void>(`/employer/postings/${id}`),
+  applications: (id: number, query?: { page?: number; page_size?: number }) =>
+    apiFetch.get<Page<JobApplication>>(`/employer/postings/${id}/applications`, query),
+  setApplicationStatus: (applicationId: number, status: string) =>
+    apiFetch.patch<JobApplication>(`/employer/applications/${applicationId}`, { status }),
 };
 
 export const adminPostingsApi = {
@@ -121,4 +138,17 @@ export const adminPostingsApi = {
     apiFetch.get<Page<JobApplication>>(`/admin/postings/${id}/applications`, query),
   setApplicationStatus: (applicationId: number, status: string) =>
     apiFetch.patch<JobApplication>(`/admin/postings/applications/${applicationId}`, { status }),
+};
+
+export const adminReportsApi = {
+  list: (query?: {
+    status?: ReportStatus;
+    posting_id?: number;
+    page?: number;
+    page_size?: number;
+  }) => apiFetch.get<Page<PostingReport>>("/admin/posting-reports", query),
+  update: (
+    reportId: number,
+    body: { status: ReportStatus; resolution_note?: string | null },
+  ) => apiFetch.patch<PostingReport>(`/admin/posting-reports/${reportId}`, body),
 };

@@ -43,10 +43,13 @@ machine can do, done properly.
 
 | Spec | What it does | Result |
 |---|---|---|
-| `a11y.spec.ts` | Runs `axe-core` over every route in both colour schemes, with the WCAG 2.2 A and AA rule sets (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) | **No violations.** 19 routes, light and dark |
+| `a11y.spec.ts` | Runs `axe-core` over every route in both colour schemes, with the WCAG 2.2 A and AA rule sets (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) | **No violations.** 24 public/signed-in routes in light and dark (including `/tracker`); 9 admin routes including `/admin/reports` when credentials are supplied |
 | `keyboard.spec.ts` | Tab order, the skip link, a visible focus indicator on every focusable control, focus trapping in a modal, `Escape` to close, and focus returning to the control that opened the dialog | **Passing.** |
 | `reflow.spec.ts` | 320 CSS pixels and 200% zoom, checking that nothing scrolls sideways | **Passing.** |
 | `journey.spec.ts` | Register → profile → skills → CV → recommendations → skill gap → feedback, through a real browser | **Passing.** |
+| `ai-workspace.spec.ts` | Every AI screen in whichever state the deployment is in (provider configured or honest "not enabled" panel) | **Passing.** |
+| `security.spec.ts` | CSP and baseline security headers are served and the landing page hydrates without a CSP violation | **Passing.** |
+| `market.spec.ts` | Posting checks and cover-letter drafting, posting reporting, tracker analytics and stored cover-letter editing/download, employer registration with pending-review gate and admin-route denial, and the admin report/review queue (administrator test skipped without credentials) | **Passing.** |
 
 The suite found four real defects that no linter could have found. All four are
 fixed, and all four have a test that fails if they come back.

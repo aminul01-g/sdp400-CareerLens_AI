@@ -4,7 +4,7 @@ Base URL in production: `https://<api-host>`
 Local: `http://localhost:8000`  
 Interactive schema: `/docs` (Swagger UI), `/redoc`, `/openapi.json`
 
-**105 paths, 143 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
+**118 paths, 161 operations.** Generated from the live OpenAPI schema by `backend/scripts/generate_api_docs.py`, so this page cannot describe an API the application does not have. Re-run that script after changing a route.
 
 ## Conventions
 
@@ -907,7 +907,7 @@ Includes the weighted skill set, so a user can see what a role asks for.
 
 ### Job postings
 
-Real vacancies an administrator has published, layered over the job-role knowledge base. Browsing is public (signed-in visitors also get match scores and saved/applied flags); saving, applying and view-tracking require a bearer token, shown per operation below. Draft and archived postings are 404 on the public routes.
+Published vacancies layered over the job-role knowledge base. Browsing is public (signed-in visitors also get match scores, trust checks and saved/applied flags); saving, applying, cover-letter drafting, reporting and view-tracking require a bearer token. Unpublished postings are 404 on the public routes.
 
 #### `GET /api/postings`
 
@@ -974,6 +974,31 @@ Apply — externally (returns the employer's URL) or internally
 - Success: `201`
 - Errors: `404, 409, 422`
 
+#### `POST /api/postings/{posting_id}/cover-letter`
+
+Generate a truth-bounded cover letter draft and store it on my tracker
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `404, 422`
+
+#### `GET /api/postings/{posting_id}/cover-letter/download`
+
+Download the stored cover letter (markdown or DOCX)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+- Query: `format`
+
+#### `POST /api/postings/{posting_id}/report`
+
+Report a posting for moderation review
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `404, 409, 422`
+
 #### `POST /api/postings/{posting_id}/resume-pack`
 
 Generate a tailored resume pack for this posting and store it on my tracker entry
@@ -1028,6 +1053,186 @@ Record that the caller viewed this posting
 - Auth: bearer token
 - Success: `204`
 - Errors: `422`
+
+### Job tracker and alerts
+
+The member's application tracker: stages, follow-up dates, saved searches and alert preferences, deterministic cover-letter editing and pipeline analytics. Every row is scoped to its owner.
+
+#### `GET /api/tracker`
+
+My tracked jobs
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `stage`
+
+#### `POST /api/tracker`
+
+Track a job (from a board posting, or by hand)
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `422`
+
+#### `GET /api/tracker/alerts`
+
+My saved searches, with current matches
+
+- Auth: bearer token
+- Success: `200`
+
+#### `POST /api/tracker/alerts`
+
+Save a search to watch for new postings
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `422`
+
+#### `DELETE /api/tracker/alerts/{search_id}`
+
+Delete one of my saved searches
+
+- Auth: bearer token
+- Success: `204`
+- Errors: `404, 422`
+
+#### `GET /api/tracker/analytics`
+
+Pipeline analytics computed from my tracker rows
+
+- Auth: bearer token
+- Success: `200`
+
+#### `GET /api/tracker/{entry_id}`
+
+One tracked job
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `PATCH /api/tracker/{entry_id}`
+
+Move a tracked job (stage, follow-up, contact, notes)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `DELETE /api/tracker/{entry_id}`
+
+Stop tracking a job
+
+- Auth: bearer token
+- Success: `204`
+- Errors: `404, 422`
+
+#### `GET /api/tracker/{entry_id}/cover-letter`
+
+Read the stored cover letter for this tracked job
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `POST /api/tracker/{entry_id}/cover-letter`
+
+Generate a truth-bounded cover letter for this tracked job
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `404, 422`
+
+#### `PUT /api/tracker/{entry_id}/cover-letter`
+
+Save an edited cover letter on this tracked job
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `GET /api/tracker/{entry_id}/cover-letter/download`
+
+Download the stored cover letter (markdown or DOCX)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+- Query: `format`
+
+### Employer portal
+
+Requires the `employer` role. Employers submit postings for administrator review, edit or close their own postings, and move applicants through their hiring pipeline. Ownership checks return 404.
+
+#### `PATCH /api/employer/applications/{application_id}`
+
+Move an applicant along the hiring pipeline (own postings only)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `GET /api/employer/postings`
+
+My organisation's postings, any status, with engagement counts
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `status, page, page_size`
+
+#### `POST /api/employer/postings`
+
+Submit a posting for admin review
+
+- Auth: bearer token
+- Success: `201`
+- Errors: `422`
+
+Employer submissions are born ``pending_review`` and never featured.
+
+#### `GET /api/employer/postings/{posting_id}`
+
+Get Employer Posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `PATCH /api/employer/postings/{posting_id}`
+
+Edit my posting (resubmits it for admin review)
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+
+#### `DELETE /api/employer/postings/{posting_id}`
+
+Delete my posting with no applications
+
+- Auth: bearer token
+- Success: `204`
+- Errors: `404, 409, 422`
+
+#### `GET /api/employer/postings/{posting_id}/applications`
+
+Applications received for one of my postings
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
+- Query: `page, page_size`
+
+#### `POST /api/employer/postings/{posting_id}/close`
+
+Close my posting
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
 
 ### Dashboard
 
@@ -1159,6 +1364,23 @@ Real system aggregates
 
 - Auth: bearer token
 - Success: `200`
+
+#### `GET /api/admin/posting-reports`
+
+Candidate reports about postings, newest first
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `422`
+- Query: `status, posting_id, page, page_size`
+
+#### `PATCH /api/admin/posting-reports/{report_id}`
+
+Record a moderation disposition for one report
+
+- Auth: bearer token
+- Success: `200`
+- Errors: `404, 422`
 
 #### `GET /api/admin/postings`
 
@@ -1304,16 +1526,7 @@ An admin cannot demote themselves.
 
 ## Every other operation
 
-These are in the schema but not in a group above. Listed explicitly so that adding a route without documenting it is visible in review:
-
-- `GET /api/tracker`
-- `POST /api/tracker`
-- `GET /api/tracker/alerts`
-- `POST /api/tracker/alerts`
-- `DELETE /api/tracker/alerts/{search_id}`
-- `GET /api/tracker/{entry_id}`
-- `PATCH /api/tracker/{entry_id}`
-- `DELETE /api/tracker/{entry_id}`
+None. Every published operation appears in a group above.
 
 ## Verifying this document
 

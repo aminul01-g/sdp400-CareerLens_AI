@@ -111,6 +111,9 @@ class JobTrackerEntry(Base, TimestampMixin):
     # Stored so the version that was sent stays retrievable even after the
     # profile changes underneath it.
     tailored_resume: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A truth-bounded cover letter draft (or the candidate's edited version),
+    # stored alongside the resume pack so the sent version stays retrievable.
+    cover_letter: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="tracker_entries")
     job_posting: Mapped[JobPosting | None] = relationship(lazy="joined")

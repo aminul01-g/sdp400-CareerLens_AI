@@ -28,6 +28,7 @@ import {
   ClipboardList,
   FileSearch,
   FileText,
+  Flag,
   FolderGit2,
   Gauge,
   GraduationCap,
@@ -37,6 +38,7 @@ import {
   Menu,
   MessagesSquare,
   MessageSquare,
+  Plus,
   Route,
   ScrollText,
   Settings,
@@ -107,12 +109,30 @@ const appGroups: NavGroup[] = [
   },
 ];
 
+const employerGroups: NavGroup[] = [
+  {
+    heading: "Employer",
+    items: [
+      { href: "/employer", label: "My postings", icon: Briefcase },
+      { href: "/employer/new", label: "Post a job", icon: Plus },
+    ],
+  },
+  {
+    heading: "Account",
+    items: [
+      { href: "/settings", label: "LLM settings", icon: Settings },
+      { href: "/feedback", label: "Feedback", icon: MessageSquare },
+    ],
+  },
+];
+
 const adminGroups: NavGroup[] = [
   {
     heading: "Administration",
     items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard },
       { href: "/admin/postings", label: "Job postings", icon: Briefcase },
+      { href: "/admin/reports", label: "Posting reports", icon: Flag },
       { href: "/admin/jobs", label: "Job roles", icon: Building2 },
       { href: "/admin/taxonomy", label: "Taxonomy", icon: Tags },
       { href: "/admin/users", label: "Users", icon: Users },
@@ -124,7 +144,7 @@ const adminGroups: NavGroup[] = [
 ];
 
 /** Section index pages match exactly; everything else matches its children too. */
-const exactHrefs = new Set(["/", "/dashboard", "/admin"]);
+const exactHrefs = new Set(["/", "/dashboard", "/admin", "/employer"]);
 
 function isActive(pathname: string, href: string): boolean {
   if (exactHrefs.has(href)) return pathname === href;
@@ -142,15 +162,17 @@ function SidebarColumn({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isEmployer, logout } = useAuth();
 
   async function handleSignOut() {
     await logout();
     router.push("/login");
   }
 
-  const groups = variant === "admin" ? adminGroups : appGroups;
-  const homeHref = variant === "admin" ? "/admin" : "/dashboard";
+  const groups =
+    variant === "admin" ? adminGroups : isEmployer ? employerGroups : appGroups;
+  const homeHref =
+    variant === "admin" ? "/admin" : isEmployer ? "/employer" : "/dashboard";
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
@@ -272,6 +294,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
 
   // Close the drawer on navigation, on Escape, and lock body scroll while open.
@@ -290,7 +313,8 @@ export function AppShell({
     };
   }, [drawerOpen]);
 
-  const homeHref = variant === "admin" ? "/admin" : "/dashboard";
+  const homeHref =
+    variant === "admin" ? "/admin" : user?.role === "employer" ? "/employer" : "/dashboard";
 
   return (
     <div className="flex min-h-screen">

@@ -16,7 +16,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-const ROUTES = ["/dashboard", "/skills", "/profile", "/recommendations", "/resume"];
+const ROUTES = ["/dashboard", "/skills", "/profile", "/recommendations", "/resume", "/tracker"];
 
 /** The width below which a two-dimensional scrollbar means the page has failed. */
 const NARROW_WIDTH = 320;

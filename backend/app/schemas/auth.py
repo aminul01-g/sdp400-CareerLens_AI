@@ -13,7 +13,7 @@ checked only that the field was present, so ``x`` was an acceptable password.
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -54,6 +54,9 @@ class RegisterRequest(BaseModel):
     # Previously collected by the legacy register form and then silently dropped
     # on the floor at Register.tsx:92. It is now sent and stored.
     education_level: Annotated[str | None, Field(max_length=80)] = None
+    # Self-service account type. Deliberately excludes "admin": no public
+    # registration path can ever mint an administrator.
+    account_type: Literal["user", "employer"] = "user"
 
     @field_validator("name")
     @classmethod

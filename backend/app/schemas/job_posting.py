@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
@@ -28,6 +28,8 @@ from app.models.job_posting import (
     ApplicationStatus,
     EmploymentType,
     PostingStatus,
+    ReportReason,
+    ReportStatus,
     SalaryPeriod,
     WorkplaceType,
 )
@@ -210,6 +212,82 @@ class MatchInfo(BaseModel):
     missing_skills: list[str] = Field(default_factory=list)
 
 
+class TrustCheck(BaseModel):
+    """One transparent, deterministic check on a posting's own data.
+
+    There is deliberately no aggregate "trust score": a single opaque number
+    would hide which facts were checked. The UI shows each check and detail.
+    """
+
+    key: str
+    label: str
+    status: Literal["pass", "warn", "unknown"]
+    detail: str
+
+
+class PostingTrust(BaseModel):
+    """The complete set of posting checks, with counts and a plain summary."""
+
+    checks: list[TrustCheck] = Field(default_factory=list)
+    passed: int = 0
+    warnings: int = 0
+    unknown: int = 0
+    summary: str = ""
+
+
+class PostingReportCreate(BaseModel):
+    """A candidate's report about a posting."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    reason: ReportReason
+    details: Annotated[str | None, Field(max_length=2000)] = None
+
+    @field_validator("details")
+    @classmethod
+    def _blank_to_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class PostingReportRead(BaseModel):
+    id: int
+    job_posting_id: int
+    posting_title: str = ""
+    company_name: str = ""
+    posting_slug: str = ""
+    reporter_id: int | None = None
+    reporter_name: str = ""
+    reporter_email: str = ""
+    reason: ReportReason
+    details: str | None = None
+    status: ReportStatus
+    resolution_note: str | None = None
+    reviewed_by_id: int | None = None
+    reviewed_at: datetime | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class PostingReportUpdate(BaseModel):
+    """Admin disposition of one report."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    status: ReportStatus
+    resolution_note: Annotated[str | None, Field(max_length=2000)] = None
+
+    @field_validator("resolution_note")
+    @classmethod
+    def _blank_to_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 class JobPostingSummary(BaseModel):
     """Board/card shape. Carries the per-user flags when signed in."""
 
@@ -253,6 +331,7 @@ class JobPostingRead(JobPostingSummary):
     skills: list[str] = Field(default_factory=list)
     external_apply_url: str | None = None
     updated_at: datetime | None = None
+    trust: PostingTrust | None = None
 
 
 class JobPostingAdminSummary(JobPostingSummary):
@@ -262,6 +341,8 @@ class JobPostingAdminSummary(JobPostingSummary):
     saves_count: int = 0
     applications_count: int = 0
     updated_at: datetime | None = None
+    employer_id: int | None = None
+    employer_email: str | None = None
 
 
 class JobApplicationRead(BaseModel):

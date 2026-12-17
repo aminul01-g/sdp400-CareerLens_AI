@@ -63,9 +63,11 @@ class AdminOverview(BaseModel):
     # and tests that construct this schema directly working.
     published_postings: int = 0
     draft_postings: int = 0
+    pending_review_postings: int = 0
     applications_total: int = 0
     saves_total: int = 0
     views_total: int = 0
+    open_reports: int = 0
 
 
 class AdminUserRead(BaseModel):

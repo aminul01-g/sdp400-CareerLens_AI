@@ -21,10 +21,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.api.deps import CurrentUser, CurrentUserOptional, DbSession, RequireAdmin
+from app.api.deps import (
+    CurrentUser,
+    CurrentUserOptional,
+    DbSession,
+    RequireAdmin,
+    RequireEmployer,
+)
 from app.models.job_posting import (
     EmploymentType,
     PostingStatus,
+    ReportStatus,
     WorkplaceType,
 )
 from app.schemas.job_posting import (
@@ -36,13 +43,43 @@ from app.schemas.job_posting import (
     JobPostingSummary,
     JobPostingUpdate,
     PostingFacets,
+    PostingReportCreate,
+    PostingReportRead,
+    PostingReportUpdate,
     SaveToggleResponse,
     StatusChangeRequest,
 )
 from app.schemas.pagination import PageParamsDep, build_page
-from app.schemas.tracker import ResumePackRead, TrackerEntryRead
+from app.schemas.tracker import CoverLetterRead, ResumePackRead, TrackerEntryRead
+from app.services import cover_letter_service, resume_pack_service, tracker_service
 from app.services import job_posting_service as svc
-from app.services import resume_pack_service, tracker_service
+
+
+def _cover_letter_download(
+    markdown: str, *, user_name: str, company_name: str, format: str
+) -> Response:
+    from app.core.exceptions import NotFoundError
+
+    if not markdown:
+        raise NotFoundError("No cover letter has been generated yet.")
+    stem = cover_letter_service.filename_for_name(
+        user_name, company_name
+    ).removesuffix(".md")
+    if format == "docx":
+        payload = resume_pack_service.markdown_to_docx(markdown)
+        return Response(
+            content=payload,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument"
+                ".wordprocessingml.document"
+            ),
+            headers={"Content-Disposition": f'attachment; filename="{stem}.docx"'},
+        )
+    return Response(
+        content=markdown.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.md"'},
+    )
 
 # ---- Public board ----------------------------------------------------------
 public_router = APIRouter(prefix="/postings", tags=["postings"])
@@ -264,8 +301,196 @@ def download_resume_pack(
     )
 
 
+@member_router.post(
+    "/{posting_id}/cover-letter",
+    response_model=CoverLetterRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Generate a truth-bounded cover letter draft and store it on my tracker",
+    responses={404: {"description": "No such (visible) posting"}},
+)
+def generate_cover_letter(
+    posting_id: int, db: DbSession, user: CurrentUser
+) -> CoverLetterRead:
+    posting = svc.get_public_posting(db, posting_id)
+    return cover_letter_service.generate_for_posting(db, user, posting)
+
+
+@member_router.get(
+    "/{posting_id}/cover-letter/download",
+    summary="Download the stored cover letter (markdown or DOCX)",
+    responses={404: {"description": "No cover letter generated yet for this posting"}},
+)
+def download_cover_letter(
+    posting_id: int, db: DbSession, user: CurrentUser, format: str = "md"
+) -> Response:
+    posting = svc.get_public_posting(db, posting_id)
+    markdown = cover_letter_service.stored_for_posting(db, user, posting)
+    from app.core.exceptions import NotFoundError
+
+    if markdown is None:
+        raise NotFoundError("No cover letter has been generated for this posting yet.")
+    return _cover_letter_download(
+        markdown,
+        user_name=user.name,
+        company_name=posting.company_name,
+        format=format,
+    )
+
+
+@member_router.post(
+    "/{posting_id}/report",
+    response_model=PostingReportRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Report a posting for moderation review",
+    responses={
+        404: {"description": "No such (visible) posting"},
+        409: {"description": "You have already reported this posting"},
+    },
+)
+def report_posting(
+    posting_id: int,
+    payload: PostingReportCreate,
+    db: DbSession,
+    user: CurrentUser,
+) -> PostingReportRead:
+    posting = svc.get_public_posting(db, posting_id)
+    return svc.create_report(db, user, posting, payload)
+
+
+# ---- Employer portal --------------------------------------------------------
+employer_router = APIRouter(prefix="/employer", tags=["employer"])
+
+
+@employer_router.get(
+    "/postings",
+    summary="My organisation's postings, any status, with engagement counts",
+)
+def list_employer_postings(
+    params: PageParamsDep,
+    db: DbSession,
+    employer: RequireEmployer,
+    status_filter: Annotated[PostingStatus | None, Query(alias="status")] = None,
+) -> object:
+    total, items = svc.list_employer_postings(
+        db,
+        employer,
+        status=status_filter,
+        limit=params.limit,
+        offset=params.offset,
+    )
+    return build_page(items, total, params)
+
+
+@employer_router.post(
+    "/postings",
+    response_model=JobPostingRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a posting for admin review",
+    responses={422: {"description": "Validation failed"}},
+)
+def create_employer_posting(
+    payload: JobPostingCreate, db: DbSession, employer: RequireEmployer
+) -> JobPostingRead:
+    """Employer submissions are born ``pending_review`` and never featured."""
+    return svc.create_posting(db, payload, actor=employer, employer=employer)
+
+
+@employer_router.get(
+    "/postings/{posting_id}",
+    response_model=JobPostingRead,
+    responses={404: {"description": "No such posting, or it belongs to another employer"}},
+)
+def get_employer_posting(
+    posting_id: int, db: DbSession, employer: RequireEmployer
+) -> JobPostingRead:
+    return svc.to_read(db, svc.get_employer_posting(db, employer, posting_id))
+
+
+@employer_router.patch(
+    "/postings/{posting_id}",
+    response_model=JobPostingRead,
+    summary="Edit my posting (resubmits it for admin review)",
+    responses={404: {"description": "No such posting, or it belongs to another employer"}},
+)
+def update_employer_posting(
+    posting_id: int,
+    payload: JobPostingUpdate,
+    db: DbSession,
+    employer: RequireEmployer,
+) -> JobPostingRead:
+    return svc.update_posting(
+        db, posting_id, payload, actor=employer, employer=employer
+    )
+
+
+@employer_router.post(
+    "/postings/{posting_id}/close",
+    response_model=JobPostingRead,
+    summary="Close my posting",
+    responses={404: {"description": "No such posting, or it belongs to another employer"}},
+)
+def close_employer_posting(
+    posting_id: int, db: DbSession, employer: RequireEmployer
+) -> JobPostingRead:
+    return svc.close_employer_posting(db, employer, posting_id)
+
+
+@employer_router.delete(
+    "/postings/{posting_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Delete my posting with no applications",
+    responses={
+        404: {"description": "No such posting, or it belongs to another employer"},
+        409: {"description": "Posting has applications; close it instead"},
+    },
+)
+def delete_employer_posting(
+    posting_id: int, db: DbSession, employer: RequireEmployer
+) -> Response:
+    svc.delete_employer_posting(db, employer, posting_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@employer_router.get(
+    "/postings/{posting_id}/applications",
+    summary="Applications received for one of my postings",
+    responses={404: {"description": "No such posting, or it belongs to another employer"}},
+)
+def list_employer_applications(
+    posting_id: int,
+    params: PageParamsDep,
+    db: DbSession,
+    employer: RequireEmployer,
+) -> object:
+    total, items = svc.list_employer_posting_applications(
+        db, employer, posting_id, limit=params.limit, offset=params.offset
+    )
+    return build_page(items, total, params)
+
+
+@employer_router.patch(
+    "/applications/{application_id}",
+    response_model=JobApplicationRead,
+    summary="Move an applicant along the hiring pipeline (own postings only)",
+    responses={404: {"description": "No such application, or another employer's posting"}},
+)
+def set_employer_application_status(
+    application_id: int,
+    payload: StatusChangeRequest,
+    db: DbSession,
+    employer: RequireEmployer,
+) -> JobApplicationRead:
+    return svc.set_employer_application_status(
+        db, employer, application_id, payload.status
+    )
+
+
 # ---- Admin control plane ----------------------------------------------------
 admin_router = APIRouter(prefix="/admin/postings", tags=["admin/postings"])
+admin_reports_router = APIRouter(
+    prefix="/admin/posting-reports", tags=["admin/postings"]
+)
 
 
 @admin_router.get("", summary="Every posting, any status, with engagement counts")
@@ -409,3 +634,38 @@ def archive_posting(posting_id: int, db: DbSession, admin: RequireAdmin) -> JobP
 def delete_posting(posting_id: int, db: DbSession, admin: RequireAdmin) -> Response:
     svc.delete_posting(db, posting_id, actor=admin)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@admin_reports_router.get(
+    "", summary="Candidate reports about postings, newest first"
+)
+def list_posting_reports(
+    params: PageParamsDep,
+    db: DbSession,
+    _: RequireAdmin,
+    status_filter: Annotated[ReportStatus | None, Query(alias="status")] = None,
+    posting_id: Annotated[int | None, Query(gt=0)] = None,
+) -> object:
+    total, items = svc.list_reports(
+        db,
+        status=status_filter,
+        posting_id=posting_id,
+        limit=params.limit,
+        offset=params.offset,
+    )
+    return build_page(items, total, params)
+
+
+@admin_reports_router.patch(
+    "/{report_id}",
+    response_model=PostingReportRead,
+    summary="Record a moderation disposition for one report",
+    responses={404: {"description": "No such report"}},
+)
+def update_posting_report(
+    report_id: int,
+    payload: PostingReportUpdate,
+    db: DbSession,
+    admin: RequireAdmin,
+) -> PostingReportRead:
+    return svc.update_report(db, report_id, payload, actor=admin)

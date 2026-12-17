@@ -2,9 +2,9 @@
  * Guarded application shell.
  *
  * A **server** component: the real session check happens here, by calling the API
- * with the request's cookies forwarded. `src/middleware.ts` only checks token
- * presence (the Edge runtime cannot read `localStorage`), so this is the check that
- * actually decides whether to render.
+ * with the request's cookies forwarded. `src/proxy.ts` only checks token
+ * presence (`localStorage` is client-only), so this is the check that actually
+ * decides whether to render.
  *
  * A cookie without a valid session produces a redirect rather than a broken shell.
  */

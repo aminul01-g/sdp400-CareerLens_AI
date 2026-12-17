@@ -11,7 +11,9 @@ import type { TrackerEntry, TrackerStage } from "@/lib/api/types";
 export const trackerKeys = {
   all: ["tracker"] as const,
   entries: (stage?: TrackerStage) => ["tracker", "entries", stage ?? "all"] as const,
+  analytics: ["tracker", "analytics"] as const,
   alerts: ["tracker", "alerts"] as const,
+  coverLetter: (entryId: number) => ["tracker", "cover-letter", entryId] as const,
 };
 
 function invalidateTracker(client: ReturnType<typeof useQueryClient>) {
@@ -52,6 +54,40 @@ export function useDeleteTrackerEntry() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => trackerApi.remove(id),
+    onSuccess: () => invalidateTracker(client),
+  });
+}
+
+export function useTrackerAnalytics(enabled = true) {
+  return useQuery({
+    queryKey: trackerKeys.analytics,
+    queryFn: () => trackerApi.analytics(),
+    enabled,
+  });
+}
+
+export function useTrackerCoverLetter(entryId: number | null) {
+  return useQuery({
+    queryKey: trackerKeys.coverLetter(entryId ?? 0),
+    queryFn: () => trackerApi.coverLetter(entryId as number),
+    enabled: entryId != null,
+    retry: false,
+  });
+}
+
+export function useGenerateTrackerCoverLetter() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (entryId: number) => trackerApi.generateCoverLetter(entryId),
+    onSuccess: () => invalidateTracker(client),
+  });
+}
+
+export function useUpdateTrackerCoverLetter() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entryId, markdown }: { entryId: number; markdown: string }) =>
+      trackerApi.updateCoverLetter(entryId, markdown),
     onSuccess: () => invalidateTracker(client),
   });
 }

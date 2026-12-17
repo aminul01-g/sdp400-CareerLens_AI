@@ -21,8 +21,11 @@ from app.models.job_posting import (
     EmploymentType,
     JobApplication,
     JobPosting,
+    JobPostingReport,
     JobView,
     PostingStatus,
+    ReportReason,
+    ReportStatus,
     SalaryPeriod,
     SavedJob,
     WorkplaceType,
@@ -60,6 +63,7 @@ __all__ = [
     "InterviewSession",
     "JobApplication",
     "JobPosting",
+    "JobPostingReport",
     "JobRole",
     "JobRoleSkill",
     "JobTrackerEntry",
@@ -74,6 +78,8 @@ __all__ = [
     "RecommendationFeedback",
     "RecommendationResult",
     "RecommendationRun",
+    "ReportReason",
+    "ReportStatus",
     "ResumeDetectedSkill",
     "ResumeUpload",
     "SalaryPeriod",
@@ -100,5 +106,6 @@ __all__ = [
 CORE_TABLE_COUNT = 14
 # 29 = 25 + job_posting, saved_job, job_application, job_view
 # (0015_job_postings.py). 31 = 29 + job_tracker_entry, saved_search
-# (0016_tracker_and_alerts.py).
-TOTAL_TABLE_COUNT = 31
+# (0016_tracker_and_alerts.py). 32 = 31 + job_posting_report
+# (0017_market_features.py).
+TOTAL_TABLE_COUNT = 32

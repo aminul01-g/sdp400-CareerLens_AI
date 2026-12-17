@@ -53,6 +53,8 @@ ACTIONS: frozenset[str] = frozenset(
         "job_posting.updated",
         "job_posting.deleted",
         "job_posting.status_changed",
+        "job_posting.reported",
+        "job_posting_report.updated",
         "job_application.submitted",
         "job_application.withdrawn",
         "job_application.status_changed",
@@ -78,6 +80,7 @@ ENTITY_TYPES: frozenset[str] = frozenset(
         "profile",
         "llm_provider",
         "job_posting",
+        "job_posting_report",
         "job_application",
     }
 )

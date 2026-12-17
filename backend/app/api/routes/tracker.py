@@ -9,16 +9,20 @@ from __future__ import annotations
 from fastapi import APIRouter, Response, status
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.exceptions import NotFoundError
 from app.models.tracker import TrackerStage
 from app.schemas.tracker import (
+    CoverLetterRead,
+    CoverLetterUpdate,
     SavedSearchCreate,
     SavedSearchRead,
     SavedSearchWithMatches,
+    TrackerAnalytics,
     TrackerEntryCreate,
     TrackerEntryRead,
     TrackerEntryUpdate,
 )
-from app.services import tracker_service
+from app.services import cover_letter_service, resume_pack_service, tracker_service
 
 router = APIRouter(prefix="/tracker", tags=["tracker"])
 
@@ -72,6 +76,15 @@ def delete_alert(search_id: int, db: DbSession, user: CurrentUser) -> Response:
 
 
 @router.get(
+    "/analytics",
+    response_model=TrackerAnalytics,
+    summary="Pipeline analytics computed from my tracker rows",
+)
+def analytics(db: DbSession, user: CurrentUser) -> TrackerAnalytics:
+    return tracker_service.analytics(db, user)
+
+
+@router.get(
     "/{entry_id}",
     response_model=TrackerEntryRead,
     summary="One tracked job",
@@ -79,6 +92,77 @@ def delete_alert(search_id: int, db: DbSession, user: CurrentUser) -> Response:
 )
 def get_entry(entry_id: int, db: DbSession, user: CurrentUser) -> TrackerEntryRead:
     return tracker_service.to_read(tracker_service.get_entry(db, user, entry_id))
+
+
+@router.post(
+    "/{entry_id}/cover-letter",
+    response_model=CoverLetterRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Generate a truth-bounded cover letter for this tracked job",
+    responses={404: {"description": "No such entry, or it belongs to another user"}},
+)
+def generate_cover_letter(
+    entry_id: int, db: DbSession, user: CurrentUser
+) -> CoverLetterRead:
+    entry = tracker_service.get_entry(db, user, entry_id)
+    return cover_letter_service.generate_for_entry(db, user, entry)
+
+
+@router.get(
+    "/{entry_id}/cover-letter",
+    response_model=CoverLetterRead,
+    summary="Read the stored cover letter for this tracked job",
+    responses={404: {"description": "No cover letter, or no such entry"}},
+)
+def get_cover_letter(entry_id: int, db: DbSession, user: CurrentUser) -> CoverLetterRead:
+    return cover_letter_service.get_for_entry(db, user, entry_id)
+
+
+@router.put(
+    "/{entry_id}/cover-letter",
+    response_model=CoverLetterRead,
+    summary="Save an edited cover letter on this tracked job",
+    responses={404: {"description": "No such entry, or it belongs to another user"}},
+)
+def update_cover_letter(
+    entry_id: int,
+    payload: CoverLetterUpdate,
+    db: DbSession,
+    user: CurrentUser,
+) -> CoverLetterRead:
+    return cover_letter_service.update_for_entry(db, user, entry_id, payload)
+
+
+@router.get(
+    "/{entry_id}/cover-letter/download",
+    summary="Download the stored cover letter (markdown or DOCX)",
+    responses={404: {"description": "No cover letter stored for this entry"}},
+)
+def download_cover_letter(
+    entry_id: int, db: DbSession, user: CurrentUser, format: str = "md"
+) -> Response:
+    entry = tracker_service.get_entry(db, user, entry_id)
+    markdown = entry.cover_letter or ""
+    if not markdown:
+        raise NotFoundError("No cover letter has been stored for this tracked job yet.")
+    stem = cover_letter_service.filename_for_name(
+        user.name, entry.company_name
+    ).removesuffix(".md")
+    if format == "docx":
+        payload = resume_pack_service.markdown_to_docx(markdown)
+        return Response(
+            content=payload,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument"
+                ".wordprocessingml.document"
+            ),
+            headers={"Content-Disposition": f'attachment; filename="{stem}.docx"'},
+        )
+    return Response(
+        content=markdown.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.md"'},
+    )
 
 
 @router.patch(

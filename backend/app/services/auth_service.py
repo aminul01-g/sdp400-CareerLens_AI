@@ -56,11 +56,12 @@ def register_user(db: Session, payload: RegisterRequest) -> User:
             "An account with that email address already exists.", code="email_exists"
         )
 
+    role = UserRole.EMPLOYER if payload.account_type == "employer" else UserRole.USER
     user = User(
         name=payload.name,
         email=email,
         password_hash=hash_password(payload.password),
-        role=UserRole.USER,
+        role=role,
         is_active=True,
     )
     profile = Profile(user=user, education_level=payload.education_level)

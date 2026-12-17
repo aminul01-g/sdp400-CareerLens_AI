@@ -29,12 +29,15 @@ emitted only for the families that document them.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
+import socket
 import time
 import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import urlsplit
 
 logger = logging.getLogger("app.ml.groq")
 
@@ -66,6 +69,44 @@ USER_AGENT = "careerlens-ai/1.0 (+https://github.com/aminul01-g/sdp400-CareerLen
 
 #: The model family used when nothing else is configured.
 DEFAULT_MODEL = "openai/gpt-oss-120b"
+
+#: Hostnames and addresses that must never be reached, even if a DNS answer
+#: points at them. Cloud metadata endpoints are the classic SSRF target.
+_METADATA_HOSTS = frozenset({"169.254.169.254", "100.100.100.200", "fd00:ec2::254"})
+_METADATA_ADDRESSES = frozenset(
+    {
+        ipaddress.ip_address("169.254.169.254"),
+        ipaddress.ip_address("100.100.100.200"),
+        ipaddress.ip_address("fd00:ec2::254"),
+    }
+)
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects instead of following them.
+
+    A user-supplied provider URL is a request the server makes on the user's
+    behalf. Following a redirect could take that request from a public host to
+    a private address after validation has already passed, which is the SSRF
+    bypass this client must not have.
+    """
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        raise urllib.error.HTTPError(
+            req.full_url, code, "provider redirect refused", headers, fp
+        )
+
+
+#: One opener for every provider call. The default handler set minus redirects.
+_OPENER = urllib.request.build_opener(_NoRedirectHandler)
 
 
 class GroqError(Exception):
@@ -109,6 +150,16 @@ class GroqInvalidResponseError(GroqError):
     """The provider answered, but not with something we can use."""
 
 
+class GroqEndpointError(GroqError):
+    """The provider endpoint was refused before a request was sent.
+
+    Raised when a hostname resolves to a disallowed address (loopback,
+    private, link-local, metadata) or when the provider answers with a
+    redirect. The message is safe to log and never includes the URL or a
+    credential.
+    """
+
+
 def _supports_reasoning_controls(model: str) -> bool:
     """Whether ``model`` accepts ``reasoning_effort`` / ``include_reasoning``.
 
@@ -150,6 +201,10 @@ def _error_for_status(status_code: int, error_code: str = "") -> GroqError:
     safe, because it says what went wrong without saying what was sent.
     """
     suffix = f", {error_code}" if error_code else ""
+    if 300 <= status_code < 400:
+        return GroqEndpointError(
+            f"provider responded with a redirect ({status_code}), which is not followed"
+        )
     if status_code in (401, 403):
         return GroqAuthenticationError(
             f"provider rejected the credential ({status_code}{suffix})"
@@ -213,6 +268,107 @@ def _is_retryable(error: Exception) -> bool:
     )
 
 
+def _resolved_addresses(
+    hostname: str, port: int
+) -> tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...]:
+    """Resolve ``hostname`` to numeric addresses, failing closed.
+
+    A literal address is parsed directly; a hostname is resolved through the
+    system resolver now, at request time, so a record that changed since the
+    URL was saved cannot silently point at an internal service.
+    """
+    try:
+        literal = ipaddress.ip_address(hostname.split("%", 1)[0])
+    except ValueError:
+        literal = None
+    if literal is not None:
+        return (literal,)
+
+    try:
+        infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as exc:
+        raise GroqUnavailableError("provider host could not be resolved") from exc
+
+    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+    for info in infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        try:
+            address = ipaddress.ip_address(str(sockaddr[0]).split("%", 1)[0])
+        except ValueError:  # pragma: no cover - resolver returned something odd
+            continue
+        if address not in addresses:
+            addresses.append(address)
+    if not addresses:
+        raise GroqUnavailableError("provider host could not be resolved")
+    return tuple(addresses)
+
+
+def _address_is_forbidden(
+    address: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> bool:
+    """Whether ``address`` is in a range this client must never contact.
+
+    Loopback is allowed through so a cleartext local model server works for
+    both IPv4 and IPv6. Python classifies ``::1`` as ``is_reserved`` as well,
+    so the loopback exemption must be checked first; the scheme-specific
+    checks in ``_ensure_safe_endpoint`` still refuse https to loopback.
+    """
+    if address in _METADATA_ADDRESSES:
+        return True
+    if address.is_loopback:
+        return False
+    return (
+        address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+    )
+
+
+def _ensure_safe_endpoint(url: str) -> None:
+    """Refuse endpoints that resolve outside the allowed network boundary.
+
+    The rule mirrors ``validate_base_url`` in the provider service: an
+    ``https://`` endpoint must resolve only to public addresses; a cleartext
+    ``http://`` endpoint is allowed only when every address is loopback or
+    private, which is the local-model-server case.
+    """
+    try:
+        parts = urlsplit(url)
+        explicit_port = parts.port
+    except ValueError as exc:
+        raise GroqEndpointError("provider endpoint is not a valid HTTP(S) URL") from exc
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise GroqEndpointError("provider endpoint is not a valid HTTP(S) URL")
+    hostname = parts.hostname.lower()
+    if hostname in _METADATA_HOSTS:
+        raise GroqEndpointError("provider endpoint address is not allowed")
+    port = explicit_port or (443 if parts.scheme == "https" else 80)
+    for address in _resolved_addresses(hostname, port):
+        if _address_is_forbidden(address):
+            raise GroqEndpointError("provider endpoint address is not allowed")
+        if parts.scheme == "https" and not address.is_global:
+            raise GroqEndpointError("provider endpoint address is not allowed")
+        if parts.scheme == "http" and not (
+            address.is_loopback or address.is_private
+        ):
+            raise GroqEndpointError(
+                "cleartext provider endpoints must be local addresses"
+            )
+
+
+def _urlopen(request: urllib.request.Request, timeout: int) -> Any:
+    """The one place a provider request opens a socket.
+
+    Kept as a module-level function so tests can replace the transport
+    without pretending the DNS/redirect guards do not exist.
+    """
+    _ensure_safe_endpoint(request.full_url)
+    return _OPENER.open(request, timeout=timeout)
+
+
 def _send(request: urllib.request.Request, timeout: int) -> dict[str, Any]:
     """Send one prepared request and return the parsed body.
 
@@ -220,7 +376,7 @@ def _send(request: urllib.request.Request, timeout: int) -> dict[str, Any]:
     to a client; it is parsed here and reduced to what the caller needs.
     """
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _urlopen(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         # The body may echo the request, and it may echo the generated
@@ -303,6 +459,7 @@ def complete(
     messages: list[dict[str, str]],
     *,
     api_key: str,
+    requires_api_key: bool = True,
     model: str = DEFAULT_MODEL,
     base_url: str = "https://api.groq.com/openai/v1",
     timeout: int = 45,
@@ -324,10 +481,14 @@ def complete(
     :mod:`app.services.groq_service` validates it against the Pydantic model
     before anything is shown to a user or written to the database.
 
+    ``requires_api_key`` defaults to ``True`` for hosted providers and is set
+    to ``False`` by the service for keyless local endpoints such as Ollama:
+    an empty key is then allowed and no ``Authorization`` header is sent.
+
     Raises a :class:`GroqError` subclass on every failure. It never returns a
     partial answer.
     """
-    if not api_key.strip():
+    if requires_api_key and not api_key.strip():
         raise GroqConfigError("no API key was supplied for the AI provider")
     if not messages:
         raise GroqConfigError("no messages were supplied for the AI provider")
@@ -359,10 +520,11 @@ def complete(
 
     endpoint = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
-        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "User-Agent": USER_AGENT,
     }
+    if api_key.strip():
+        headers["Authorization"] = f"Bearer {api_key}"
 
     attempts = max(0, int(max_retries)) + 1
     last_error: Exception | None = None

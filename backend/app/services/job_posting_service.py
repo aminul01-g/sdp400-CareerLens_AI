@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from urllib.parse import urlparse
 
 from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
@@ -36,8 +37,10 @@ from app.models.job_posting import (
     EmploymentType,
     JobApplication,
     JobPosting,
+    JobPostingReport,
     JobView,
     PostingStatus,
+    ReportStatus,
     SavedJob,
     WorkplaceType,
 )
@@ -57,10 +60,265 @@ from app.schemas.job_posting import (
     JobPostingUpdate,
     MatchInfo,
     PostingFacets,
+    PostingReportCreate,
+    PostingReportRead,
+    PostingReportUpdate,
+    PostingTrust,
+    TrustCheck,
 )
 from app.services import audit_service
 
 logger = logging.getLogger("app.services.job_postings")
+
+# Transparent posting checks. These are deterministic keyword / data checks,
+# not a black-box fraud classifier. The UI shows every check and its detail.
+SUSPICIOUS_PHRASES: tuple[str, ...] = (
+    "registration fee",
+    "processing fee",
+    "training fee",
+    "pay a fee",
+    "wire transfer",
+    "send money",
+    "gift card",
+    "application fee",
+    "security deposit",
+    "telegram interview",
+    "whatsapp interview",
+)
+FRESHNESS_DAYS = 30
+
+
+def _normalised_host(url: str | None) -> str:
+    if not url:
+        return ""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return host[4:] if host.startswith("www.") else host
+
+
+def build_trust(posting: JobPosting) -> PostingTrust:
+    """Deterministic posting checks derived only from the posting's own data."""
+    checks: list[TrustCheck] = []
+    today = date.today()
+
+    if posting.salary_min is not None or posting.salary_max is not None:
+        checks.append(
+            TrustCheck(
+                key="salary_disclosure",
+                label="Salary disclosure",
+                status="pass",
+                detail=f"Salary range disclosed in {posting.salary_currency} "
+                f"({posting.salary_period.value}).",
+            )
+        )
+    else:
+        checks.append(
+            TrustCheck(
+                key="salary_disclosure",
+                label="Salary disclosure",
+                status="warn",
+                detail="No salary range was disclosed for this posting.",
+            )
+        )
+
+    if posting.application_deadline is None:
+        checks.append(
+            TrustCheck(
+                key="deadline",
+                label="Application deadline",
+                status="unknown",
+                detail="No application deadline is stated.",
+            )
+        )
+    elif posting.application_deadline < today:
+        checks.append(
+            TrustCheck(
+                key="deadline",
+                label="Application deadline",
+                status="warn",
+                detail=f"The application deadline ({posting.application_deadline.isoformat()}) has passed.",
+            )
+        )
+    else:
+        checks.append(
+            TrustCheck(
+                key="deadline",
+                label="Application deadline",
+                status="pass",
+                detail=f"Applications close on {posting.application_deadline.isoformat()}.",
+            )
+        )
+
+    if posting.published_at is None:
+        checks.append(
+            TrustCheck(
+                key="freshness",
+                label="Posting freshness",
+                status="unknown",
+                detail="The posting has not been published yet, so freshness cannot be checked.",
+            )
+        )
+    else:
+        published = posting.published_at
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=UTC)
+        age_days = max(0, (datetime.now(UTC) - published).days)
+        if age_days <= FRESHNESS_DAYS:
+            checks.append(
+                TrustCheck(
+                    key="freshness",
+                    label="Posting freshness",
+                    status="pass",
+                    detail=f"Published {age_days} day(s) ago.",
+                )
+            )
+        else:
+            checks.append(
+                TrustCheck(
+                    key="freshness",
+                    label="Posting freshness",
+                    status="warn",
+                    detail=f"Published {age_days} days ago; confirm the role is still open.",
+                )
+            )
+
+    if posting.company_website:
+        checks.append(
+            TrustCheck(
+                key="company_website",
+                label="Company website",
+                status="pass",
+                detail=f"Company website provided: {_normalised_host(posting.company_website)}.",
+            )
+        )
+    else:
+        checks.append(
+            TrustCheck(
+                key="company_website",
+                label="Company website",
+                status="warn",
+                detail="No company website was provided for verification.",
+            )
+        )
+
+    if not posting.external_apply_url:
+        checks.append(
+            TrustCheck(
+                key="application_destination",
+                label="Application destination",
+                status="pass",
+                detail="Applications are collected inside CareerLens.",
+            )
+        )
+    else:
+        apply_host = _normalised_host(posting.external_apply_url)
+        site_host = _normalised_host(posting.company_website)
+        if not site_host:
+            checks.append(
+                TrustCheck(
+                    key="application_destination",
+                    label="Application destination",
+                    status="unknown",
+                    detail=f"External application link uses {apply_host}; "
+                    "no company website is provided to compare against.",
+                )
+            )
+        elif apply_host == site_host or apply_host.endswith(f".{site_host}"):
+            checks.append(
+                TrustCheck(
+                    key="application_destination",
+                    label="Application destination",
+                    status="pass",
+                    detail=f"Application link host ({apply_host}) matches the company website.",
+                )
+            )
+        else:
+            checks.append(
+                TrustCheck(
+                    key="application_destination",
+                    label="Application destination",
+                    status="warn",
+                    detail=f"Application link host ({apply_host}) differs from the "
+                    f"company website ({site_host}).",
+                )
+            )
+
+    description_length = len(posting.description.strip())
+    has_structure = bool(
+        (posting.responsibilities or [])
+        or (posting.requirements or [])
+        or (posting.skills or [])
+    )
+    if description_length >= 200 and has_structure:
+        checks.append(
+            TrustCheck(
+                key="description_detail",
+                label="Description detail",
+                status="pass",
+                detail="The description is detailed and lists responsibilities, requirements or skills.",
+            )
+        )
+    elif description_length < 200:
+        checks.append(
+            TrustCheck(
+                key="description_detail",
+                label="Description detail",
+                status="warn",
+                detail=f"The description is {description_length} characters; detailed postings "
+                "are usually at least 200.",
+            )
+        )
+    else:
+        checks.append(
+            TrustCheck(
+                key="description_detail",
+                label="Description detail",
+                status="warn",
+                detail="No responsibilities, requirements or skills were listed.",
+            )
+        )
+
+    haystack = " ".join(
+        [
+            posting.title or "",
+            posting.description or "",
+            *[str(item) for item in (posting.responsibilities or [])],
+            *[str(item) for item in (posting.requirements or [])],
+            *[str(item) for item in (posting.skills or [])],
+        ]
+    ).casefold()
+    found = [phrase for phrase in SUSPICIOUS_PHRASES if phrase in haystack]
+    if found:
+        checks.append(
+            TrustCheck(
+                key="suspicious_phrases",
+                label="Common scam phrases",
+                status="warn",
+                detail="Potentially suspicious phrases found: "
+                + ", ".join(f"'{phrase}'" for phrase in found)
+                + ". Review carefully before applying.",
+            )
+        )
+    else:
+        checks.append(
+            TrustCheck(
+                key="suspicious_phrases",
+                label="Common scam phrases",
+                status="pass",
+                detail="No common scam phrases were detected (deterministic keyword check only).",
+            )
+        )
+
+    passed = sum(1 for check in checks if check.status == "pass")
+    warnings = sum(1 for check in checks if check.status == "warn")
+    unknown = sum(1 for check in checks if check.status == "unknown")
+    return PostingTrust(
+        checks=checks,
+        passed=passed,
+        warnings=warnings,
+        unknown=unknown,
+        summary=f"{passed} passed, {warnings} warning(s), {unknown} unknown.",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -93,9 +351,16 @@ def _is_live(posting: JobPosting) -> bool:
 
 def get_public_posting(db: Session, posting_id: int) -> JobPosting:
     """A posting anyone may see: published (even if since closed/expired
-    with a badge), never a draft or an archived/internal one."""
+    with a badge), never a draft, pending-review, archived, or a closed
+    posting that was never published in the first place."""
     posting = get_posting(db, posting_id)
-    if posting.status in {PostingStatus.DRAFT, PostingStatus.ARCHIVED}:
+    if posting.status in {
+        PostingStatus.DRAFT,
+        PostingStatus.PENDING_REVIEW,
+        PostingStatus.ARCHIVED,
+    }:
+        raise NotFoundError("That job posting does not exist.")
+    if posting.status == PostingStatus.CLOSED and posting.published_at is None:
         raise NotFoundError("That job posting does not exist.")
     return posting
 
@@ -325,6 +590,7 @@ def to_read(db: Session, posting: JobPosting, *, user: User | None = None) -> Jo
         skills=list(posting.skills or []),
         external_apply_url=posting.external_apply_url,
         updated_at=posting.updated_at,
+        trust=build_trust(posting),
     )
 
 
@@ -334,6 +600,7 @@ def to_admin_summary(
     *,
     engagement: tuple[int, int, int] = (0, 0, 0),
     role_title: str | None = None,
+    employer_email: str | None = None,
 ) -> JobPostingAdminSummary:
     summary = to_summary(db, posting, role_title=role_title)
     views, saves, apps = engagement
@@ -343,6 +610,8 @@ def to_admin_summary(
         saves_count=saves,
         applications_count=apps,
         updated_at=posting.updated_at,
+        employer_id=posting.employer_id,
+        employer_email=employer_email,
     )
 
 
@@ -780,13 +1049,18 @@ def _validate_role_link(db: Session, job_role_id: int | None) -> None:
 
 
 def create_posting(
-    db: Session, payload: JobPostingCreate, *, actor: User | None = None
+    db: Session,
+    payload: JobPostingCreate,
+    *,
+    actor: User | None = None,
+    employer: User | None = None,
 ) -> JobPostingRead:
     _validate_role_link(db, payload.job_role_id)
     category = payload.category
     if not category and payload.job_role_id is not None:
         role = db.get(JobRole, payload.job_role_id)
         category = role.family if role else ""
+    status = PostingStatus.PENDING_REVIEW if employer is not None else PostingStatus.DRAFT
     posting = JobPosting(
         title=payload.title,
         slug=_unique_slug(db, f"{payload.company_name} {payload.title}"),
@@ -809,9 +1083,11 @@ def create_posting(
         salary_period=payload.salary_period,
         external_apply_url=payload.external_apply_url,
         application_deadline=payload.application_deadline,
-        status=PostingStatus.DRAFT,
-        is_featured=payload.is_featured,
+        status=status,
+        # Employers never self-feature a posting.
+        is_featured=False if employer is not None else payload.is_featured,
         created_by_id=actor.id if actor else None,
+        employer_id=employer.id if employer is not None else None,
     )
     db.add(posting)
     db.flush()
@@ -820,9 +1096,14 @@ def create_posting(
         action="job_posting.created",
         entity_type="job_posting",
         entity_id=posting.id,
-        summary=f"Created draft posting '{posting.title}' at {posting.company_name}",
+        summary=f"Created {status.value.replace('_', ' ')} posting '{posting.title}' "
+        f"at {posting.company_name}",
         actor=actor,
-        changes={"title": posting.title, "company": posting.company_name, "status": "draft"},
+        changes={
+            "title": posting.title,
+            "company": posting.company_name,
+            "status": status.value,
+        },
     )
     db.commit()
     db.refresh(posting)
@@ -831,10 +1112,21 @@ def create_posting(
 
 
 def update_posting(
-    db: Session, posting_id: int, payload: JobPostingUpdate, *, actor: User | None = None
+    db: Session,
+    posting_id: int,
+    payload: JobPostingUpdate,
+    *,
+    actor: User | None = None,
+    employer: User | None = None,
 ) -> JobPostingRead:
     posting = get_posting(db, posting_id)
+    if employer is not None and posting.employer_id != employer.id:
+        raise NotFoundError("That job posting does not exist.")
     changes = payload.model_dump(exclude_unset=True)
+    if employer is not None:
+        # Employers cannot feature their own posting; editing a submitted or
+        # published posting sends it back for review.
+        changes.pop("is_featured", None)
     if not changes:
         return to_read(db, posting)
     if "job_role_id" in changes:
@@ -855,12 +1147,19 @@ def update_posting(
         posting.slug = _unique_slug(
             db, f"{posting.company_name} {posting.title}", exclude_id=posting.id
         )
+    if employer is not None:
+        posting.status = PostingStatus.PENDING_REVIEW
+        posting.published_at = None
     audit_service.record(
         db,
         action="job_posting.updated",
         entity_type="job_posting",
         entity_id=posting.id,
-        summary=f"Updated posting '{posting.title}'",
+        summary=(
+            f"Updated posting '{posting.title}' and submitted it for review"
+            if employer is not None
+            else f"Updated posting '{posting.title}'"
+        ),
         actor=actor,
         changes={
             "before": {k: str(v) for k, v in before.items()},
@@ -870,6 +1169,78 @@ def update_posting(
     db.commit()
     db.refresh(posting)
     return to_read(db, posting)
+
+
+def get_employer_posting(db: Session, employer: User, posting_id: int) -> JobPosting:
+    """Ownership is scoped in the query; another employer's posting is a 404."""
+    posting = db.scalar(
+        select(JobPosting).where(
+            JobPosting.id == posting_id, JobPosting.employer_id == employer.id
+        )
+    )
+    if posting is None:
+        raise NotFoundError("That job posting does not exist.")
+    return posting
+
+
+def list_employer_postings(
+    db: Session,
+    employer: User,
+    *,
+    status: PostingStatus | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[int, list[JobPostingAdminSummary]]:
+    return list_admin(
+        db,
+        employer_id=employer.id,
+        status=status,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def close_employer_posting(
+    db: Session, employer: User, posting_id: int
+) -> JobPostingRead:
+    posting = get_employer_posting(db, employer, posting_id)
+    return set_status(db, posting.id, PostingStatus.CLOSED, actor=employer)
+
+
+def delete_employer_posting(db: Session, employer: User, posting_id: int) -> None:
+    posting = get_employer_posting(db, employer, posting_id)
+    delete_posting(db, posting.id, actor=employer)
+
+
+def list_employer_posting_applications(
+    db: Session,
+    employer: User,
+    posting_id: int,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[int, list[JobApplicationRead]]:
+    posting = get_employer_posting(db, employer, posting_id)
+    return list_posting_applications(db, posting.id, limit=limit, offset=offset)
+
+
+def set_employer_application_status(
+    db: Session,
+    employer: User,
+    application_id: int,
+    status: ApplicationStatus,
+) -> JobApplicationRead:
+    application = db.scalar(
+        select(JobApplication)
+        .join(JobPosting, JobPosting.id == JobApplication.job_posting_id)
+        .where(
+            JobApplication.id == application_id,
+            JobPosting.employer_id == employer.id,
+        )
+    )
+    if application is None:
+        raise NotFoundError("That application does not exist.")
+    return set_application_status(db, application.id, status, actor=employer)
 
 
 def set_status(
@@ -943,6 +1314,7 @@ def list_admin(
     category: str | None = None,
     company: str | None = None,
     featured_only: bool = False,
+    employer_id: int | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[int, list[JobPostingAdminSummary]]:
@@ -955,6 +1327,8 @@ def list_admin(
         conditions.append(JobPosting.company_name.ilike(f"%{company.strip()}%"))
     if featured_only:
         conditions.append(JobPosting.is_featured.is_(True))
+    if employer_id is not None:
+        conditions.append(JobPosting.employer_id == employer_id)
     if q and q.strip():
         needle = f"%{q.strip()}%"
         conditions.append(
@@ -977,12 +1351,22 @@ def list_admin(
     )
     engagement = _engagement(db, [r.id for r in rows])
     titles = _role_titles(db, rows)
+    employer_ids = sorted({r.employer_id for r in rows if r.employer_id is not None})
+    employer_emails: dict[int, str] = {}
+    if employer_ids:
+        employer_emails = {
+            int(uid): str(email)
+            for uid, email in db.execute(
+                select(User.id, User.email).where(User.id.in_(employer_ids))
+            ).all()
+        }
     return total, [
         to_admin_summary(
             db,
             r,
             engagement=engagement.get(r.id, (0, 0, 0)),
             role_title=titles.get(r.job_role_id) if r.job_role_id else None,
+            employer_email=employer_emails.get(r.employer_id) if r.employer_id else None,
         )
         for r in rows
     ]
@@ -1054,6 +1438,7 @@ def admin_stats(db: Session) -> dict[str, int]:
             db.scalar(select(func.count()).select_from(JobPosting).where(live)) or 0
         ),
         "draft_postings": int(counts.get(PostingStatus.DRAFT.value, 0)),
+        "pending_review_postings": int(counts.get(PostingStatus.PENDING_REVIEW.value, 0)),
         "closed_postings": int(counts.get(PostingStatus.CLOSED.value, 0)),
         "archived_postings": int(counts.get(PostingStatus.ARCHIVED.value, 0)),
         "applications_total": int(
@@ -1066,4 +1451,139 @@ def admin_stats(db: Session) -> dict[str, int]:
         ),
         "saves_total": int(db.scalar(select(func.count()).select_from(SavedJob)) or 0),
         "views_total": int(db.scalar(select(func.sum(JobView.view_count))) or 0),
+        "open_reports": int(
+            db.scalar(
+                select(func.count())
+                .select_from(JobPostingReport)
+                .where(
+                    JobPostingReport.status.in_(
+                        [ReportStatus.OPEN, ReportStatus.REVIEWING]
+                    )
+                )
+            )
+            or 0
+        ),
     }
+
+
+# ---------------------------------------------------------------------------
+# Posting trust reports and moderation
+# ---------------------------------------------------------------------------
+def _report_to_read(db: Session, report: JobPostingReport) -> PostingReportRead:
+    posting = db.get(JobPosting, report.job_posting_id)
+    reporter = db.get(User, report.reporter_id) if report.reporter_id else None
+    return PostingReportRead(
+        id=report.id,
+        job_posting_id=report.job_posting_id,
+        posting_title=posting.title if posting else "",
+        company_name=posting.company_name if posting else "",
+        posting_slug=posting.slug if posting else "",
+        reporter_id=report.reporter_id,
+        reporter_name=reporter.name if reporter else "",
+        reporter_email=reporter.email if reporter else "",
+        reason=report.reason,
+        details=report.details,
+        status=report.status,
+        resolution_note=report.resolution_note,
+        reviewed_by_id=report.reviewed_by_id,
+        reviewed_at=report.reviewed_at,
+        created_at=report.created_at,
+        updated_at=report.updated_at,
+    )
+
+
+def create_report(
+    db: Session, user: User, posting: JobPosting, payload: PostingReportCreate
+) -> PostingReportRead:
+    existing = db.scalar(
+        select(JobPostingReport).where(
+            JobPostingReport.reporter_id == user.id,
+            JobPostingReport.job_posting_id == posting.id,
+        )
+    )
+    if existing is not None:
+        raise ConflictError(
+            "You have already reported this posting; it is in the moderation queue.",
+            code="report_exists",
+        )
+    report = JobPostingReport(
+        job_posting_id=posting.id,
+        reporter_id=user.id,
+        reason=payload.reason,
+        details=payload.details,
+        status=ReportStatus.OPEN,
+    )
+    db.add(report)
+    db.flush()
+    audit_service.record(
+        db,
+        action="job_posting.reported",
+        entity_type="job_posting_report",
+        entity_id=report.id,
+        summary=f"{user.email} reported '{posting.title}' ({payload.reason.value})",
+        actor=user,
+        changes={"job_posting_id": posting.id, "reason": payload.reason.value},
+    )
+    db.commit()
+    db.refresh(report)
+    return _report_to_read(db, report)
+
+
+def list_reports(
+    db: Session,
+    *,
+    status: ReportStatus | None = None,
+    posting_id: int | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[int, list[PostingReportRead]]:
+    conditions = []
+    if status is not None:
+        conditions.append(JobPostingReport.status == status)
+    if posting_id is not None:
+        conditions.append(JobPostingReport.job_posting_id == posting_id)
+    total = int(
+        db.scalar(select(func.count()).select_from(JobPostingReport).where(*conditions)) or 0
+    )
+    rows = list(
+        db.scalars(
+            select(JobPostingReport)
+            .where(*conditions)
+            .order_by(JobPostingReport.created_at.desc(), JobPostingReport.id.desc())
+            .limit(limit)
+            .offset(offset)
+        ).all()
+    )
+    return total, [_report_to_read(db, report) for report in rows]
+
+
+def update_report(
+    db: Session,
+    report_id: int,
+    payload: PostingReportUpdate,
+    *,
+    actor: User,
+) -> PostingReportRead:
+    report = db.get(JobPostingReport, report_id)
+    if report is None:
+        raise NotFoundError("That report does not exist.")
+    previous = report.status
+    report.status = payload.status
+    report.resolution_note = payload.resolution_note
+    report.reviewed_by_id = actor.id
+    if payload.status in {ReportStatus.RESOLVED, ReportStatus.DISMISSED}:
+        report.reviewed_at = datetime.now(UTC)
+    else:
+        report.reviewed_at = None
+    audit_service.record(
+        db,
+        action="job_posting_report.updated",
+        entity_type="job_posting_report",
+        entity_id=report.id,
+        summary=f"Report {report.id} moved from {previous.value} to {payload.status.value}",
+        actor=actor,
+        changes={"before": previous.value, "after": payload.status.value},
+    )
+    db.commit()
+    db.refresh(report)
+    return _report_to_read(db, report)

@@ -254,18 +254,58 @@ bounded, honest about what it does not know. They do not assert that it is
   done and no WCAG conformance statement is made, because
   [`accessibility-audit.md`](accessibility-audit.md) says exactly what was and
   was not checked.
-- **The LLM learning path is implemented but disabled** (`LLM_ENABLED=false`).
-  It is reachable through one endpoint and degrades to deterministic local steps
-  with no key present. It has never been exercised against a live provider.
+- **The optional AI assistant has been exercised against a local provider, not
+  a hosted one.** On 2026-12-16 the real client and service layers completed
+  `GET /models`, a prose chat completion and a schema-validated completion
+  against a local keyless Ollama server (`qwen2.5:3b`) with
+  `python -m scripts.check_live_provider`. The automated suite still stubs the
+  transport so it stays deterministic and provider-free; no hosted commercial
+  provider was called in this audit, so hosted-provider quirks and model
+  quality remain unverified. Without a configured provider, AI generation
+  routes answer `503 feature_disabled` and the learning path degrades to
+  deterministic local steps.
+- **The browser session token is still in `localStorage`.** The token is
+  dual-written to a cookie so the Next.js proxy and server layouts can check
+  it, and the app now serves an explicit CSP and baseline security headers.
+  The CSP keeps `'unsafe-inline'` for scripts because the public routes are
+  statically rendered; a nonce policy would require making every route dynamic.
+  Moving the session to an httpOnly cookie with CSRF protection is still the
+  stronger design and is not done.
 - **No mobile application.** The Next.js app is responsive and works on a phone
   viewport, but it is not a native app.
-- **No social or networking features and no employer accounts.** Postings are
-  created by administrators; there is a public job board, internal/external
-  applications with a hiring pipeline, and a personal tracker for jobs found
-  anywhere — but companies cannot self-serve. Saved-search alerts fire when a
-  posting is published and are checkable on demand; there is no background
-  scheduler, so an alert about a search nobody publishes against is only ever
-  as fresh as the last publish.
+- **The employer portal cannot verify who an employer is.** Companies can
+  self-register and submit postings, but every submission still waits for an
+  administrator to review and publish it. Review catches obviously incomplete or
+  unsuitable postings; it is not identity verification, incorporation checks or
+  an endorsement. Administrators see the submitting account's email in the
+  queue and can close, archive or delete a posting. There is no billing layer.
+- **Posting trust checks are deterministic and narrow.** The checks derive only
+  from the posting's own fields (salary disclosure, deadline, freshness, company
+  website, apply destination host, description length, suspicious payment
+  phrases). They are deliberately `pass` / `warn` / `not stated` checks with no
+  aggregate score, not a fraud classifier, and they cannot guarantee a posting
+  is legitimate. Reporting forwards a flag to a human moderation queue; it does
+  not auto-remove anything.
+- **Cover letters are template-composed, not model-generated.** The draft uses
+  only confirmed profile rows and the posting's title and company. That is
+  deliberate for truthfulness, but it reads more formulaic than a paid AI writer;
+  a model-assisted rewrite would need a strict fact-allowlist first.
+- **Pipeline analytics describe the user's own tracker, without benchmarks.**
+  The rates carry explicit numerators, denominators and definitions, and stale
+  applications are defined as no movement for more than 14 days. There is no
+  cohort comparison or claim about what a "good" rate is.
+- **No contacts CRM, browser autofill extension, LinkedIn analyser or resume
+  design studio.** Competitors such as Teal, Huntr, Careerflow, Simplify and
+  Rezi ship those; they are recorded as ranked, deferred gaps in
+  [`market-gap-analysis.md`](market-gap-analysis.md). There is also no ATS-parser
+  score: the product exposes explainable skill coverage and posting checks, not
+  a prediction of a vendor parser.
+- **Alerts need the deployment to schedule the catch-up.** Saved-search alerts
+  are publish-triggered and checkable on demand, and
+  `python -m scripts.dispatch_alerts` is a cron-ready catch-up that sends one
+  digest per search for anything the publish hook missed. No in-process
+  scheduler ships, so automatic catch-up requires the deployment to schedule
+  that command.
 - **No localisation of the interface.** The UI is English throughout. AI
   guidance can be generated in English or Bangla, and the CV extractor is
   English-only.

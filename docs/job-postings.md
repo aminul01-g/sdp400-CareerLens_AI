@@ -5,7 +5,8 @@ archetypes with weighted required skills, which the recommendation engine
 scores users against. What it did not have was the thing candidates
 actually apply to — a **vacancy** at a company, in a place, for a salary,
 before a deadline. This document describes the posting layer (migration
-`0015_job_postings`) that sits on top of the role engine without changing
+`0015_job_postings`, extended by `0016_tracker_and_alerts` and
+`0017_market_features`) that sits on top of the role engine without changing
 it.
 
 ## The core idea: a posting linked to a role carries an explainable match
@@ -33,14 +34,21 @@ rules guard the number:
 ## Lifecycle
 
 ```
-draft ──publish──► published ──close──► closed
-  ▲                    │                   │
-  └──── unpublish ─────┘                   │
-                    published ──archive──► archived
+admin draft ──publish──► published ──close──► closed
+  ▲                      │                   │
+  └──── unpublish ───────┘                   │
+                      published ──archive──► archived
+
+employer submission ──► pending_review ──publish──► published
+        ▲                    │                    │
+        └── edit/resubmit ───┴── reject/close/delete
 ```
 
-- Postings are **born drafts**. Publishing sets `published_at` and makes
-  the posting visible on the public board.
+- Administrator-created postings are **born drafts**. Employer submissions are
+  born `pending_review`, can never self-feature, and stay hidden from every
+  public route until an administrator publishes them. Editing an employer
+  posting resubmits it for review. Publishing sets `published_at` and makes the
+  posting visible on the public board.
 - Publishing a posting whose deadline has already passed is refused
   (422) — extend the deadline first.
 - A published posting past its deadline leaves the board list
@@ -117,8 +125,31 @@ archive / guarded delete) and the per-posting application pipeline live
 on the list and detail screens. Every transition is audit-logged
 (`job_posting.*`, `job_application.*`).
 
-The admin overview gains live board aggregates: published postings,
-drafts, total applications, saves and views.
+The admin overview gains live board aggregates: published postings, drafts,
+pending-review postings, total applications, saves, views and open reports.
+
+## Employer portal, trust checks, reports and moderation
+
+- **Employer portal** (`/api/employer/postings...`, `/api/employer/applications/{id}`,
+  `/employer`). Self-service registration with `account_type=employer` creates
+  an `employer` role — public registration can never mint an administrator.
+  Employers create, edit, close and delete their own postings and move
+  applicants through their own hiring pipeline. Ownership violations return 404.
+- **Posting checks.** `GET /api/postings/{id}` includes `trust` with explicit
+  per-field checks: salary disclosure, deadline, freshness, company website,
+  application destination host match, description detail and suspicious payment
+  phrases. Each check is `pass`, `warn` or `unknown`; there is **no aggregate
+  score** and no claim that a posting is safe. The UI shows every check and its
+  evidence.
+- **Reporting and moderation.** Signed-in candidates can report a posting as
+  `scam`, `misleading`, `discriminatory`, `expired` or `other` with optional
+  details (one report per reporter and posting). Administrators triage reports
+  at `/admin/reports` (`open → reviewing → resolved`/`dismissed`) with a
+  resolution note and audit entries. A report never auto-deletes a posting.
+- **Cover letter studio.** `POST /api/postings/{id}/cover-letter` and tracker
+  cover-letter routes generate a deterministic draft from confirmed profile
+  rows, store it on the tracker entry and let the candidate edit it or download
+  it as Markdown/DOCX.
 
 ## Sample data
 
@@ -134,12 +165,13 @@ today. Delete or archive them before any real use.
 | Area | Endpoints |
 |---|---|
 | Public | `GET /api/postings`, `GET /api/postings/facets`, `GET /api/postings/{id}`, `GET /api/postings/{id}/similar` |
-| Member | `POST /{id}/view`, `POST /{id}/save`, `GET /saved`, `GET /recent`, `POST /{id}/apply`, `GET /applications`, `POST /applications/{id}/withdraw`, `POST /{id}/track`, `POST /{id}/resume-pack`, `GET /{id}/resume-pack/download` |
-| Tracker | `GET/POST /api/tracker`, `GET/PATCH/DELETE /api/tracker/{id}`, `GET/POST /api/tracker/alerts`, `DELETE /api/tracker/alerts/{id}` |
-| Admin | `GET/POST /api/admin/postings`, `GET/PATCH/DELETE /{id}`, `POST /{id}/publish|unpublish|close|archive`, `GET /{id}/applications`, `PATCH /applications/{id}` |
+| Member | `POST /{id}/view`, `POST /{id}/save`, `GET /saved`, `GET /recent`, `POST /{id}/apply`, `GET /applications`, `POST /applications/{id}/withdraw`, `POST /{id}/track`, `POST /{id}/resume-pack`, `GET /{id}/resume-pack/download`, `POST /{id}/cover-letter`, `GET /{id}/cover-letter/download`, `POST /{id}/report` |
+| Tracker | `GET/POST /api/tracker`, `GET/PATCH/DELETE /api/tracker/{id}`, `GET /api/tracker/analytics`, `GET/POST/DELETE /api/tracker/{id}/cover-letter`, `GET /api/tracker/{id}/cover-letter/download`, `GET/POST /api/tracker/alerts`, `DELETE /api/tracker/alerts/{id}` |
+| Employer | `GET/POST /api/employer/postings`, `GET/PATCH/DELETE /api/employer/postings/{id}`, `POST /api/employer/postings/{id}/close`, `GET /api/employer/postings/{id}/applications`, `PATCH /api/employer/applications/{id}` |
+| Admin | `GET/POST /api/admin/postings`, `GET/PATCH/DELETE /{id}`, `POST /{id}/publish|unpublish|close|archive`, `GET /{id}/applications`, `PATCH /applications/{id}`, `GET /api/admin/posting-reports`, `PATCH /api/admin/posting-reports/{id}` |
 
 Full reference: [`docs/api.md`](api.md) (generated). Schema:
-[`docs/erd.md`](erd.md) (generated, 31 tables).
+[`docs/erd.md`](erd.md) (generated, 32 tables).
 
 ## Tracker, alerts and the resume pack
 
@@ -160,8 +192,10 @@ Three candidate-side additions sit on top of the board:
   and publishing a posting mails every matching search whose
   `email_alerts` is on — once per search, because `last_notified_at`
   advances after the publish commit, so an alert failure can never fail a
-  publish. There is no scheduler: delivery is publish-triggered and
-  on-demand, nothing more.
+  publish. A failed delivery leaves the watermark unchanged so the catch-up
+  sweep (`python -m scripts.dispatch_alerts`) can retry it; the sweep sends
+  one digest per search and is idempotent. There is no in-process scheduler:
+  delivery is publish-triggered, on-demand, or run by that command.
 - **Tailored resume pack** (`POST /api/postings/{id}/resume-pack`). A
   deterministic document built from the confirmed profile — skills ordered
   by the linked role's weights, then experience, projects, education and
@@ -172,12 +206,18 @@ Three candidate-side additions sit on top of the board:
 
 ## Known limitations / future work
 
-- **No scheduled alert sweeps, no digests.** Alerts are publish-triggered
-  plus on-demand matches; a periodic digest would need a scheduler this
-  single-region free-tier deployment does not have.
-- **No employer accounts.** Postings are admin-created, as the mission
-  assumed. A company self-service portal would reuse the same tables
-  with a `company_id` owner.
+- **No built-in scheduler.** The catch-up sweep sends one digest per search
+  and can be previewed with `python -m scripts.dispatch_alerts --dry-run`,
+  but the deployment must schedule it (a Render cron job or system cron); the
+  API process runs no timer of its own.
+- **Employer identity is not independently verified.** Every posting still
+  passes an administrator review, but a reviewed posting is not an identity
+  check or an endorsement of the company.
+- **Posting checks are not a guarantee.** They derive only from the posting's
+  own fields, so a convincing scam or a legitimate posting with sparse fields
+  can be misclassified; there is deliberately no opaque safety score.
+- **Reports require a person.** The moderation queue triages flags but ships no
+  automated removal or classifier.
 - **Match only via linked role.** An unlinked posting has no score (see
   above). Admins are nudged to link in the form.
 - **Anonymous engagement is uncounted** by design (see *view tracking*).

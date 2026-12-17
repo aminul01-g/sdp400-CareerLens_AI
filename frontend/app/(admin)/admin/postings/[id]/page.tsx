@@ -11,6 +11,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Bookmark, ExternalLink, Eye } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +24,7 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingCards, LoadingRows } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { JobPostingForm } from "@/features/admin/JobPostingForm";
-import { PostingStatusBadge } from "../page";
+import { PostingStatusBadge } from "@/features/jobs/PostingStatusBadge";
 import { errorMessage } from "@/lib/api/client";
 import type { ApplicationStatus, JobApplication } from "@/lib/api/types";
 import {
@@ -125,6 +126,14 @@ export default function AdminPostingDetailPage() {
           </>
         }
       />
+
+      {data.status === "pending_review" ? (
+        <Alert>
+          <AlertDescription>
+            This posting was submitted by an employer and is awaiting review. Check the copy, salary, deadline and application destination before publishing.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
         <span className="text-sm font-medium">Lifecycle:</span>

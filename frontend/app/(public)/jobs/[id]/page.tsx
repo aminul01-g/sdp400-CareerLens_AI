@@ -16,8 +16,9 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, Bookmark, Building2, CalendarClock, CheckCircle2, Clock,
-  Download, ExternalLink, FileText, Globe, ListChecks, Loader2, MapPin, Send,
+  AlertTriangle, ArrowLeft, Bookmark, Building2, CalendarClock, CheckCircle2, Clock,
+  Download, ExternalLink, FileText, Flag, Globe, HelpCircle, ListChecks, Loader2, MapPin,
+  Send, ShieldCheck,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingCards } from "@/components/shared/Loading";
@@ -36,11 +43,12 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { errorMessage } from "@/lib/api/client";
 import {
-  useApplyToPosting, useGenerateResumePack, useJobPosting, useRecordPostingView,
-  useSimilarPostings, useTrackPosting,
+  useApplyToPosting, useGeneratePostingCoverLetter, useGenerateResumePack,
+  useJobPosting, useRecordPostingView, useReportPosting, useSimilarPostings,
+  useTrackPosting,
 } from "@/lib/hooks/use-postings";
 import { postingsApi } from "@/lib/api/postings";
-import type { JobPosting } from "@/lib/api/types";
+import type { JobPosting, PostingTrust, ReportReason } from "@/lib/api/types";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -190,6 +198,8 @@ export default function JobPostingDetailPage() {
               ) : null}
             </CardContent>
           </Card>
+
+          {data.trust ? <TrustPanel trust={data.trust} /> : null}
 
           <Card>
             <CardContent className="space-y-6 p-6">
@@ -346,6 +356,8 @@ export default function JobPostingDetailPage() {
 
           {isAuthenticated ? <ApplyPackCard posting={data} /> : null}
 
+          {isAuthenticated ? <ReportPostingCard postingId={data.id} /> : null}
+
           <Card>
             <CardContent className="space-y-2 p-5 text-sm text-muted-foreground">
               <p className="font-medium text-foreground">About {data.company_name}</p>
@@ -407,10 +419,33 @@ export default function JobPostingDetailPage() {
 function ApplyPackCard({ posting }: { posting: JobPosting }) {
   const track = useTrackPosting();
   const generatePack = useGenerateResumePack();
+  const generateLetter = useGeneratePostingCoverLetter();
   const [packError, setPackError] = React.useState<string | null>(null);
+  const [letterError, setLetterError] = React.useState<string | null>(null);
+  const [letter, setLetter] = React.useState<{ markdown: string; filename: string } | null>(null);
 
   const roleQuery = posting.job_role_id ? `?role=${posting.job_role_id}` : "";
   const pack = generatePack.data;
+
+  async function makeLetter() {
+    setLetterError(null);
+    try {
+      const result = await generateLetter.mutateAsync(posting.id);
+      setLetter(result);
+      toast({ title: "Cover letter drafted", description: "Review and edit it in your tracker before sending." });
+    } catch (err) {
+      setLetterError(errorMessage(err, "Could not generate a cover letter."));
+    }
+  }
+
+  async function downloadLetter(format: "md" | "docx") {
+    setLetterError(null);
+    try {
+      await postingsApi.downloadCoverLetter(posting.id, format);
+    } catch (err) {
+      setLetterError(errorMessage(err, "Could not download the cover letter."));
+    }
+  }
 
   async function download(format: "md" | "docx") {
     setPackError(null);
@@ -538,7 +573,45 @@ function ApplyPackCard({ posting }: { posting: JobPosting }) {
         </div>
 
         <div className="space-y-2 border-t pt-3">
-          <p className="text-sm font-medium">6. Track this application</p>
+          <p className="text-sm font-medium">6. Cover letter</p>
+          <p className="text-xs text-muted-foreground">
+            Drafted deterministically from your confirmed profile and this posting&apos;s
+            title and company — no invented experience or metrics. Edit it in your tracker before sending.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => void makeLetter()} disabled={generateLetter.isPending}>
+              {generateLetter.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
+              {letter ? "Regenerate draft" : "Draft cover letter"}
+            </Button>
+            {letter ? (
+              <>
+                <Button size="sm" variant="outline" onClick={() => void downloadLetter("docx")}>
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" /> DOCX
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void downloadLetter("md")}>
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" /> Markdown
+                </Button>
+              </>
+            ) : null}
+          </div>
+          {letterError ? <p className="text-sm text-destructive" role="alert">{letterError}</p> : null}
+          {letter ? (
+            <div className="space-y-2">
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-xs">{letter.markdown}</pre>
+              <p className="text-xs text-muted-foreground">
+                Stored on your tracker entry — edit it any time in{" "}
+                <Link href="/tracker" className="font-medium text-primary hover:underline">your tracker</Link>.
+              </p>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">7. Track this application</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => void doTrack()} disabled={track.isPending}>
               {track.isPending ? (
@@ -557,5 +630,164 @@ function ApplyPackCard({ posting }: { posting: JobPosting }) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+
+function TrustPanel({ trust }: { trust: PostingTrust }) {
+  const iconFor = (status: string) => {
+    if (status === "pass") return <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />;
+    if (status === "warn") return <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />;
+    return <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
+  };
+  const labelFor = (status: string) =>
+    status === "pass" ? "Passed" : status === "warn" ? "Warning" : "Not stated";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ShieldCheck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          Posting checks
+        </CardTitle>
+        <CardDescription>
+          {trust.summary} These are deterministic checks derived from the posting&apos;s own fields — not a guarantee and not an opaque score.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+            {trust.passed} passed
+          </Badge>
+          <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+            {trust.warnings} warning{trust.warnings === 1 ? "" : "s"}
+          </Badge>
+          <Badge variant="secondary">{trust.unknown} not stated</Badge>
+        </div>
+        <ul className="space-y-2.5">
+          {trust.checks.map((check) => (
+            <li key={check.key} className="flex items-start gap-2.5 text-sm">
+              <span className="mt-0.5 shrink-0">{iconFor(check.status)}</span>
+              <span className="min-w-0">
+                <span className="font-medium">{check.label}</span>
+                <span className="ml-2 text-xs text-muted-foreground">{labelFor(check.status)}</span>
+                <span className="block text-xs text-muted-foreground">{check.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+const REPORT_REASONS: { value: ReportReason; label: string }[] = [
+  { value: "scam", label: "Scam or asks candidates for money" },
+  { value: "misleading", label: "Misleading or fake-looking role" },
+  { value: "discriminatory", label: "Discriminatory language" },
+  { value: "expired", label: "Expired or no longer hiring" },
+  { value: "other", label: "Other concern" },
+];
+
+function ReportPostingCard({ postingId }: { postingId: number }) {
+  const report = useReportPosting();
+  const [open, setOpen] = React.useState(false);
+  const [reason, setReason] = React.useState<ReportReason>("scam");
+  const [details, setDetails] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [submitted, setSubmitted] = React.useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      await report.mutateAsync({ id: postingId, reason, details: details.trim() || null });
+      setSubmitted(true);
+      toast({ title: "Report submitted", description: "A moderator will review this posting." });
+    } catch (err) {
+      setError(errorMessage(err, "Could not submit the report."));
+    }
+  }
+
+  function reset() {
+    setSubmitted(false);
+    setError(null);
+    setDetails("");
+    setReason("scam");
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="w-full text-xs text-muted-foreground"
+        onClick={() => setOpen(true)}
+      >
+        <Flag className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+        Report this posting
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value);
+          if (!value) reset();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Report this posting</DialogTitle>
+            <DialogDescription>
+              Tell the moderators what looks wrong. Reports are reviewed by a person and are tied to your account.
+            </DialogDescription>
+          </DialogHeader>
+          {submitted ? (
+            <div className="space-y-4">
+              <p className="flex items-start gap-2 text-sm" role="status">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                Report received. An administrator will review this posting.
+              </p>
+              <DialogFooter>
+                <Button type="button" onClick={() => setOpen(false)}>Close</Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <form onSubmit={(event) => void submit(event)} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="report-reason">Reason</Label>
+                <Select value={reason} onValueChange={(value) => setReason(value as ReportReason)}>
+                  <SelectTrigger id="report-reason"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {REPORT_REASONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="report-details">Details (optional)</Label>
+                <Textarea
+                  id="report-details"
+                  value={details}
+                  onChange={(event) => setDetails(event.target.value)}
+                  rows={4}
+                  maxLength={2000}
+                  placeholder="What did you notice? For example, a request for payment or a link that does not match the company."
+                />
+              </div>
+              {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={report.isPending}>
+                  {report.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                  Submit report
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

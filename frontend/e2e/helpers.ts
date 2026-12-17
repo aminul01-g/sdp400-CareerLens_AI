@@ -3,8 +3,8 @@
  *
  * The pages under test are behind a session, so almost every spec needs to be
  * signed in. Signing in through the form is deliberate: it exercises the real
- * path, including the cookie the Edge middleware reads, and it means a spec
- * cannot pass by setting a token that the application would have rejected.
+ * path, including the cookie the proxy reads, and it means a spec cannot pass
+ * by setting a token that the application would have rejected.
  */
 import { expect, type Page } from "@playwright/test";
 
@@ -102,6 +102,8 @@ export const APP_ROUTES = [
   "/job-analysis",
   "/interview",
   "/resume/advice",
+  // The application tracker, saved searches and pipeline analytics.
+  "/tracker",
   // LLM settings: reachable and accessible whether or not a provider is
   // configured — configuring one is the point of the page.
   "/settings",
@@ -110,6 +112,7 @@ export const APP_ROUTES = [
 export const ADMIN_ROUTES = [
   "/admin",
   "/admin/postings",
+  "/admin/reports",
   "/admin/users",
   "/admin/jobs",
   "/admin/taxonomy",

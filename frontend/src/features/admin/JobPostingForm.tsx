@@ -27,7 +27,12 @@ import type { JobPostingPayload } from "@/lib/api/postings";
 import type { JobPosting } from "@/lib/api/types";
 import { EMPLOYMENT_LABELS, WORKPLACE_LABELS } from "@/features/jobs/jobFormat";
 import { useJobRoles } from "@/lib/hooks/use-jobs";
-import { useCreatePosting, useUpdatePosting } from "@/lib/hooks/use-postings";
+import {
+  useCreateEmployerPosting,
+  useCreatePosting,
+  useUpdateEmployerPosting,
+  useUpdatePosting,
+} from "@/lib/hooks/use-postings";
 import { toast } from "@/hooks/use-toast";
 
 const SALARY_PERIODS = { monthly: "Monthly", annual: "Annual", hourly: "Hourly" } as const;
@@ -48,13 +53,21 @@ function isHttpUrl(value: string): boolean {
 export function JobPostingForm({
   initial,
   onSaved,
+  variant = "admin",
 }: {
   initial?: JobPosting | null;
   onSaved: (id: number) => void;
+  /** Admin forms create drafts; employer forms submit postings for review. */
+  variant?: "admin" | "employer";
 }) {
   const isEdit = Boolean(initial);
-  const create = useCreatePosting();
-  const update = useUpdatePosting();
+  const isEmployer = variant === "employer";
+  const adminCreate = useCreatePosting();
+  const adminUpdate = useUpdatePosting();
+  const employerCreate = useCreateEmployerPosting();
+  const employerUpdate = useUpdateEmployerPosting();
+  const create = isEmployer ? employerCreate : adminCreate;
+  const update = isEmployer ? employerUpdate : adminUpdate;
   const roles = useJobRoles();
 
   const [title, setTitle] = React.useState(initial?.title ?? "");
@@ -81,7 +94,9 @@ export function JobPostingForm({
 
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
-  const pending = create.isPending || update.isPending;
+  const pending = isEmployer
+    ? employerCreate.isPending || employerUpdate.isPending
+    : adminCreate.isPending || adminUpdate.isPending;
 
   function validate(): JobPostingPayload | null {
     const errors: Record<string, string> = {};
@@ -127,7 +142,7 @@ export function JobPostingForm({
       salary_period: salaryPeriod,
       external_apply_url: externalUrl.trim() || null,
       application_deadline: deadline || null,
-      is_featured: isFeatured,
+      is_featured: isEmployer ? false : isFeatured,
     };
   }
 
@@ -139,11 +154,19 @@ export function JobPostingForm({
     try {
       if (isEdit && initial) {
         await update.mutateAsync({ id: initial.id, body: payload });
-        toast({ title: "Posting updated", description: "Your changes are live in the admin panel and on the board." });
+        toast(
+          isEmployer
+            ? { title: "Changes submitted for review", description: "An administrator will review the updated posting before it is published." }
+            : { title: "Posting updated", description: "Your changes are live in the admin panel and on the board." },
+        );
         onSaved(initial.id);
       } else {
         const created = await create.mutateAsync(payload);
-        toast({ title: "Draft posting created", description: "Review it, then publish when it is ready for candidates." });
+        toast(
+          isEmployer
+            ? { title: "Posting submitted for review", description: "An administrator will check it before it appears on the job board." }
+            : { title: "Draft posting created", description: "Review it, then publish when it is ready for candidates." },
+        );
         onSaved(created.id);
       }
     } catch (err) {
@@ -163,6 +186,14 @@ export function JobPostingForm({
       {formError ? (
         <Alert variant="destructive">
           <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {isEmployer ? (
+        <Alert>
+          <AlertDescription>
+            Employer postings are reviewed by a moderator before they appear on the board. Editing a submitted or published posting sends it back for review.
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -313,15 +344,23 @@ export function JobPostingForm({
         <Input id="posting-skills" value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="Python, FastAPI, PostgreSQL" />
       </div>
 
-      <div className="flex items-center gap-3">
-        <Switch id="posting-featured" checked={isFeatured} onCheckedChange={setIsFeatured} />
-        <Label htmlFor="posting-featured">Feature this posting at the top of the board</Label>
-      </div>
+      {isEmployer ? null : (
+        <div className="flex items-center gap-3">
+          <Switch id="posting-featured" checked={isFeatured} onCheckedChange={setIsFeatured} />
+          <Label htmlFor="posting-featured">Feature this posting at the top of the board</Label>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2 pt-2">
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-          {isEdit ? "Save changes" : "Create draft posting"}
+          {isEmployer
+            ? isEdit
+              ? "Save and resubmit for review"
+              : "Submit posting for review"
+            : isEdit
+              ? "Save changes"
+              : "Create draft posting"}
         </Button>
       </div>
     </form>

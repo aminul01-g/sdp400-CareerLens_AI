@@ -217,7 +217,9 @@ def validate_base_url(raw_url: str, provider_key: str) -> str:
     * credentials, query strings and fragments in the URL are refused;
     * link-local, reserved, multicast and known cloud-metadata addresses are
       refused always, so the test endpoint cannot be aimed at the instance
-      metadata service.
+      metadata service. Hostnames are checked again at request time in
+      ``app.ml.groq`` after DNS resolution, and HTTP redirects are refused, so
+      a hostname that later resolves inward cannot bypass this check.
     """
     value = (raw_url or "").strip()
     for suffix in ("/chat/completions", "/models"):
@@ -256,7 +258,7 @@ def validate_base_url(raw_url: str, provider_key: str) -> str:
     except ValueError:
         address = None
     if address is not None:
-        if (
+        if not address.is_loopback and (
             address.is_link_local
             or address.is_multicast
             or address.is_reserved
@@ -701,6 +703,12 @@ def delete_provider(db: Session, user: User, config_id: int) -> None:
 # --------------------------------------------------------------------------- #
 def _failure_status(exc: Exception) -> tuple[str, str]:
     """Map a provider failure onto a test status and a user-safe message."""
+    if isinstance(exc, groq.GroqEndpointError):
+        return (
+            "invalid_request",
+            "That endpoint is not allowed or redirected the request. "
+            "Use a public https:// address or a local http:// model server.",
+        )
     if isinstance(exc, groq.GroqAuthenticationError):
         return (
             "authentication_failed",
@@ -819,6 +827,7 @@ def run_connection_test(
         groq.complete(
             [{"role": "user", "content": "Reply with OK."}],
             api_key=(api_key or "").strip(),
+            requires_api_key=preset.requires_api_key,
             model=resolved_model,
             base_url=resolved_url,
             timeout=TEST_TIMEOUT_SECONDS,

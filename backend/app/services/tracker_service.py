@@ -9,18 +9,22 @@ Two rules carry over from the board module:
   link for navigation), so an admin edit cannot rewrite the seeker's record
   of the job they decided to chase.
 
-Alerts are deliberately modest and honest about it: there is no scheduler in
-this deployment, so a saved search is checked (a) when a posting is newly
+Alerts are deliberately modest and honest about it: this module ships no
+in-process scheduler, so a saved search is checked (a) when a posting is newly
 published — matching searches with ``email_alerts`` on are mailed, once per
-search because ``last_notified_at`` advances — and (b) on demand, when the
-jobs page asks for current matches. The mail transport never raises (see
-``mail_service``), and notification runs *after* the publish commit, so an
-alert failure can never fail a publish.
+search because ``last_notified_at`` advances — (b) on demand, when the jobs
+page asks for current matches, and (c) by the catch-up sweep
+(``dispatch_due_alerts``), which an operator can schedule as a cron job to
+retry deliveries the publish hook could not make. The mail transport never
+raises (see ``mail_service``), and notification runs *after* the publish
+commit, so an alert failure can never fail a publish.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import Counter
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from sqlalchemy import String, and_, cast, func, or_, select
@@ -33,16 +37,52 @@ from app.models.tracker import JobTrackerEntry, SavedSearch, TrackerStage
 from app.models.user import User
 from app.schemas.job_posting import JobPostingSummary
 from app.schemas.tracker import (
+    RateMetric,
     SavedSearchCreate,
     SavedSearchRead,
     SavedSearchWithMatches,
+    StageCount,
+    TrackerAnalytics,
     TrackerEntryCreate,
     TrackerEntryRead,
     TrackerEntryUpdate,
+    TrackerFollowUp,
+    TrackerStaleEntry,
 )
 from app.services import job_posting_service, mail_service
 
 logger = logging.getLogger("app.services.tracker")
+
+STALE_THRESHOLD_DAYS = 14
+_TERMINAL_STAGES = {
+    TrackerStage.ACCEPTED,
+    TrackerStage.REJECTED,
+    TrackerStage.WITHDRAWN,
+}
+_SUBMITTED_STAGES = {
+    TrackerStage.APPLIED,
+    TrackerStage.INTERVIEWING,
+    TrackerStage.OFFER,
+    TrackerStage.ACCEPTED,
+    TrackerStage.REJECTED,
+}
+_OUTCOME_STAGES = {
+    TrackerStage.INTERVIEWING,
+    TrackerStage.OFFER,
+    TrackerStage.ACCEPTED,
+    TrackerStage.REJECTED,
+}
+_INTERVIEW_STAGES = {
+    TrackerStage.INTERVIEWING,
+    TrackerStage.OFFER,
+    TrackerStage.ACCEPTED,
+}
+_OFFER_STAGES = {TrackerStage.OFFER, TrackerStage.ACCEPTED}
+_STALE_STAGES = {
+    TrackerStage.APPLIED,
+    TrackerStage.INTERVIEWING,
+    TrackerStage.OFFER,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -63,6 +103,7 @@ def _to_read(entry: JobTrackerEntry) -> TrackerEntryRead:
         follow_up_date=entry.follow_up_date,
         applied_at=entry.applied_at,
         has_tailored_resume=bool(entry.tailored_resume),
+        has_cover_letter=bool(entry.cover_letter),
         created_at=entry.created_at,
         updated_at=entry.updated_at,
     )
@@ -184,6 +225,134 @@ def delete_entry(db: Session, user: User, entry_id: int) -> None:
     entry = get_entry(db, user, entry_id)
     db.delete(entry)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Application analytics
+# ---------------------------------------------------------------------------
+def _rate(
+    key: str,
+    label: str,
+    numerator: int,
+    denominator: int,
+    definition: str,
+) -> RateMetric:
+    rate = round(numerator / denominator * 100, 1) if denominator else None
+    return RateMetric(
+        key=key,
+        label=label,
+        numerator=numerator,
+        denominator=denominator,
+        rate_pct=rate,
+        definition=definition,
+    )
+
+
+def analytics(db: Session, user: User) -> TrackerAnalytics:
+    """Compute pipeline analytics from the candidate's tracker rows only.
+
+    Every percentage exposes its numerator and denominator, and the definition
+    says exactly which rows were counted. No score or benchmark is inferred.
+    """
+    entries = list(
+        db.scalars(
+            select(JobTrackerEntry)
+            .where(JobTrackerEntry.user_id == user.id)
+            .order_by(JobTrackerEntry.id.asc())
+        ).all()
+    )
+    today = date.today()
+    counts = Counter(entry.stage for entry in entries)
+
+    submitted = [
+        entry
+        for entry in entries
+        if entry.applied_at is not None or entry.stage in _SUBMITTED_STAGES
+    ]
+    denominator = len(submitted)
+    rates = [
+        _rate(
+            "outcome_recorded",
+            "Outcome recorded",
+            sum(1 for entry in submitted if entry.stage in _OUTCOME_STAGES),
+            denominator,
+            "Tracker entries currently past the Applied stage (Interviewing, Offer, "
+            "Accepted or Rejected) divided by entries with an applied date or a "
+            "post-application stage.",
+        ),
+        _rate(
+            "interview_or_beyond",
+            "Interview or beyond",
+            sum(1 for entry in submitted if entry.stage in _INTERVIEW_STAGES),
+            denominator,
+            "Tracker entries currently at Interviewing, Offer or Accepted divided by "
+            "entries with an applied date or a post-application stage. Based on "
+            "current stage, not historical stage transitions.",
+        ),
+        _rate(
+            "offer_or_beyond",
+            "Offer or beyond",
+            sum(1 for entry in submitted if entry.stage in _OFFER_STAGES),
+            denominator,
+            "Tracker entries currently at Offer or Accepted divided by entries with "
+            "an applied date or a post-application stage.",
+        ),
+    ]
+
+    overdue: list[TrackerFollowUp] = []
+    for entry in entries:
+        if (
+            entry.follow_up_date is not None
+            and entry.follow_up_date < today
+            and entry.stage not in _TERMINAL_STAGES
+        ):
+            overdue.append(
+                TrackerFollowUp(
+                    id=entry.id,
+                    title=entry.title,
+                    company_name=entry.company_name,
+                    stage=entry.stage,
+                    follow_up_date=entry.follow_up_date,
+                    days_overdue=(today - entry.follow_up_date).days,
+                )
+            )
+    overdue.sort(key=lambda item: (item.follow_up_date, item.id))
+
+    stale: list[TrackerStaleEntry] = []
+    for entry in entries:
+        if entry.stage not in _STALE_STAGES:
+            continue
+        base_date = entry.applied_at or (
+            entry.updated_at.date() if entry.updated_at is not None else None
+        )
+        if base_date is None:
+            continue
+        days_stale = (today - base_date).days
+        if days_stale > STALE_THRESHOLD_DAYS:
+            stale.append(
+                TrackerStaleEntry(
+                    id=entry.id,
+                    title=entry.title,
+                    company_name=entry.company_name,
+                    stage=entry.stage,
+                    applied_at=entry.applied_at,
+                    updated_at=entry.updated_at,
+                    days_stale=days_stale,
+                )
+            )
+    stale.sort(key=lambda item: (-item.days_stale, item.id))
+
+    return TrackerAnalytics(
+        total_entries=len(entries),
+        active_entries=sum(
+            1 for entry in entries if entry.stage not in _TERMINAL_STAGES
+        ),
+        stages=[StageCount(stage=stage, count=int(counts.get(stage, 0))) for stage in TrackerStage],
+        rates=rates,
+        overdue_follow_ups=overdue,
+        stale_applications=stale,
+        stale_threshold_days=STALE_THRESHOLD_DAYS,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +499,7 @@ def notify_new_posting(db: Session, posting: JobPosting) -> int:
             owner = db.get(User, search.user_id)
             if owner is None:
                 continue
-            mail_service.send_job_alert(
+            transport = mail_service.send_job_alert(
                 owner.email,
                 owner.name,
                 search_name=search.name,
@@ -339,6 +508,10 @@ def notify_new_posting(db: Session, posting: JobPosting) -> int:
                 location=posting.location,
                 posting_id=posting.id,
             )
+            if transport == "failed":
+                # Do not mark the search notified: the catch-up sweep should
+                # retry this delivery instead of silently dropping it.
+                continue
             search.last_notified_at = datetime.now(UTC)
             notified += 1
         if notified:
@@ -348,6 +521,89 @@ def notify_new_posting(db: Session, posting: JobPosting) -> int:
         logger.exception("Saved-search notification failed", extra={"kind": "alerts"})
         db.rollback()
         return 0
+
+
+@dataclass(frozen=True)
+class AlertDispatchResult:
+    """What one catch-up sweep did (or would do, in a dry run)."""
+
+    searches_checked: int
+    searches_matched: int
+    searches_notified: int
+    postings_matched: int
+
+
+def dispatch_due_alerts(
+    db: Session,
+    *,
+    now: datetime | None = None,
+    dry_run: bool = False,
+    limit_per_search: int = 5,
+) -> AlertDispatchResult:
+    """Send one digest per saved search that has unannounced matches.
+
+    The publish hook covers the normal path. This sweep catches what it
+    missed: postings published while a mail failure, a crash, or an
+    undeployed hook left ``last_notified_at`` behind. A posting is due when it
+    was published after the search's last notification (or, if it has never
+    been notified, after the search was created); a null ``published_at`` is
+    left to the publish hook, which stamps it.
+    """
+    moment = now or datetime.now(UTC)
+    searches = list(
+        db.scalars(select(SavedSearch).where(SavedSearch.email_alerts.is_(True))).all()
+    )
+    checked = 0
+    matched_searches = 0
+    notified = 0
+    matched_postings = 0
+
+    for search in searches:
+        owner = db.get(User, search.user_id)
+        if owner is None:
+            continue
+        checked += 1
+        cutoff = search.last_notified_at or search.created_at
+        conditions = _search_conditions(search, published_after=cutoff)
+        conditions.append(JobPosting.published_at.is_not(None))
+        postings = list(
+            db.scalars(
+                select(JobPosting)
+                .where(*conditions)
+                .order_by(JobPosting.published_at.desc(), JobPosting.id.desc())
+                .limit(max(1, limit_per_search))
+            ).all()
+        )
+        if not postings:
+            continue
+        matched_searches += 1
+        matched_postings += len(postings)
+        if dry_run:
+            continue
+        matches = [
+            (posting.title, posting.company_name, posting.location, posting.id)
+            for posting in postings
+        ]
+        transport = mail_service.send_saved_search_digest(
+            owner.email,
+            owner.name,
+            search_name=search.name,
+            matches=matches,
+        )
+        if transport == "failed":
+            # Leave last_notified_at unchanged so the next sweep retries.
+            continue
+        search.last_notified_at = moment
+        notified += 1
+
+    if notified:
+        db.commit()
+    return AlertDispatchResult(
+        searches_checked=checked,
+        searches_matched=matched_searches,
+        searches_notified=notified,
+        postings_matched=matched_postings,
+    )
 
 
 def _search_to_read(db: Session, search: SavedSearch) -> SavedSearchRead:
@@ -460,10 +716,13 @@ to_read = _to_read
 
 
 __all__ = [
+    "AlertDispatchResult",
+    "analytics",
     "create_entry",
     "create_saved_search",
     "delete_entry",
     "delete_saved_search",
+    "dispatch_due_alerts",
     "find_entry_for_posting",
     "get_entry",
     "list_entries",

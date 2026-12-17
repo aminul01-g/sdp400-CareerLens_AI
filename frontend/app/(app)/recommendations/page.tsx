@@ -36,7 +36,7 @@ import {
 } from "@/lib/api/recommendations";
 import { useJobFamilies } from "@/lib/hooks/use-jobs";
 import {
-  useGenerateRecommendations, useProgress, useRecordFeedback, useRuns,
+  useGenerateRecommendations, useProgress, useRecordFeedback, useRun, useRunFeedback, useRuns,
 } from "@/lib/hooks/use-recommendations";
 import { useUserSkills } from "@/lib/hooks/use-skills";
 import { ScoreBreakdown } from "@/features/recommendations/ScoreBreakdown";
@@ -51,8 +51,33 @@ export default function RecommendationsPage() {
   const runs = useRuns();
   const generate = useGenerateRecommendations();
 
+  // Never auto-generate: fall back to reading the latest *stored* run so the
+  // page agrees with the dashboard and run history without appending a row.
+  const latestRunId = runs.data?.items[0]?.id ?? null;
+  const latestRun = useRun(result ? null : latestRunId);
+  const storedResult = React.useMemo<RecommendationResponse | null>(() => {
+    if (!latestRun.data) return null;
+    const data = latestRun.data;
+    return {
+      run_id: data.id,
+      engine_version: data.engine_version,
+      weights: data.weights,
+      generated_at: data.created_at,
+      total_candidates: data.total_candidates,
+      // A stored run keeps every candidate; the selector is "roles to show".
+      results: data.results.slice(0, limit),
+    };
+  }, [latestRun.data, limit]);
+  const displayed = result ?? storedResult;
+  const feedback = useRunFeedback(displayed?.run_id ?? null);
+
   const hasSkills = (skills.data?.length ?? 0) > 0;
   const needsSkills = !skills.isPending && !hasSkills;
+  const isLoadingStored =
+    !displayed &&
+    !generate.isPending &&
+    !needsSkills &&
+    (runs.isPending || (latestRunId != null && latestRun.isPending));
 
   async function handleGenerate() {
     try {
@@ -102,12 +127,12 @@ export default function RecommendationsPage() {
             <Button onClick={() => void handleGenerate()} disabled={generate.isPending || !hasSkills}>
               {generate.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : result ? (
+              ) : displayed ? (
                 <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
               ) : (
                 <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
               )}
-              {generate.isPending ? "Ranking roles…" : result ? "Run again" : "Generate recommendations"}
+              {generate.isPending ? "Ranking roles…" : displayed ? "Run again" : "Generate recommendations"}
             </Button>
           </div>
         }
@@ -138,24 +163,28 @@ export default function RecommendationsPage() {
         </Alert>
       ) : null}
 
-      {generate.isPending ? <LoadingCards count={3} /> : null}
+      {generate.isPending || isLoadingStored ? <LoadingCards count={3} /> : null}
 
-      {result ? (
+      {!result && latestRun.isError ? (
+        <ErrorState error={latestRun.error} onRetry={() => void latestRun.refetch()} />
+      ) : null}
+
+      {displayed ? (
         <section className="space-y-4" aria-labelledby="results-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="results-heading" className="text-lg font-semibold">
-              {result.results.length} of {result.total_candidates} roles
+              {displayed.results.length} of {displayed.total_candidates} roles
             </h2>
             <p className="text-sm text-muted-foreground">
-              {result.weights.skill_coverage} × coverage + {result.weights.tfidf_similarity} × cosine
-              · engine {result.engine_version} ·{" "}
-              <Link href={`/recommendations/${result.run_id}`} className="text-primary hover:underline">
+              {displayed.weights.skill_coverage} × coverage + {displayed.weights.tfidf_similarity} × cosine
+              · engine {displayed.engine_version} ·{" "}
+              <Link href={`/recommendations/${displayed.run_id}`} className="text-primary hover:underline">
                 view this run
               </Link>
             </p>
           </div>
 
-          {result.results.length === 0 ? (
+          {displayed.results.length === 0 ? (
             <EmptyState
               title="No roles matched those filters"
               description="Try a different role family, or generate against all of them."
@@ -163,15 +192,26 @@ export default function RecommendationsPage() {
             />
           ) : (
             <div className="space-y-3">
-              {result.results.map((role) => (
-                <RecommendationCard key={role.job_role_id} role={role} runId={result.run_id} />
+              {displayed.results.map((role) => (
+                <RecommendationCard
+                  key={`${displayed.run_id}-${role.job_role_id}`}
+                  role={role}
+                  runId={displayed.run_id}
+                  feedback={feedback.data}
+                />
               ))}
             </div>
           )}
         </section>
       ) : null}
 
-      {!result && !generate.isPending && !needsSkills ? (
+      {!displayed &&
+      !generate.isPending &&
+      !needsSkills &&
+      !isLoadingStored &&
+      !latestRun.isError &&
+      runs.isSuccess &&
+      (runs.data?.items.length ?? 0) === 0 ? (
         <Card>
           <CardHeader>
             <CardTitle>No run yet</CardTitle>
@@ -233,15 +273,19 @@ export default function RecommendationsPage() {
 function RecommendationCard({
   role,
   runId,
+  feedback,
 }: {
   role: RoleRecommendation;
   runId: number;
+  feedback?: Record<string, string>;
 }) {
   const [open, setOpen] = React.useState(false);
+  const storedAction = feedback?.[String(role.job_role_id)];
   const [action, setAction] = React.useState<FeedbackAction | null>(null);
   const record = useRecordFeedback(runId);
   const topMatched = role.matched_skills.slice(0, 3);
   const topMissing = role.missing_skills.slice(0, 3);
+  const currentAction = action ?? (storedAction as FeedbackAction | undefined) ?? null;
 
   function mark(next: FeedbackAction) {
     setAction(next);
@@ -325,24 +369,24 @@ function RecommendationCard({
 
           <div className="ml-auto flex items-center gap-2">
             <Button
-              variant={action === "saved" ? "default" : "ghost"}
+              variant={currentAction === "saved" ? "default" : "ghost"}
               size="sm"
               disabled={record.isPending}
               onClick={() => mark("saved")}
-              aria-pressed={action === "saved"}
+              aria-pressed={currentAction === "saved"}
             >
               <Bookmark className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              {action === "saved" ? "Saved" : "Save"}
+              {currentAction === "saved" ? "Saved" : "Save"}
             </Button>
             <Button
-              variant={action === "dismissed" ? "secondary" : "ghost"}
+              variant={currentAction === "dismissed" ? "secondary" : "ghost"}
               size="sm"
               disabled={record.isPending}
               onClick={() => mark("dismissed")}
-              aria-pressed={action === "dismissed"}
+              aria-pressed={currentAction === "dismissed"}
             >
               <ThumbsDown className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              {action === "dismissed" ? "Not for me" : "Not for me"}
+              {currentAction === "dismissed" ? "Not for me" : "Not for me"}
             </Button>
           </div>
         </div>
@@ -360,11 +404,11 @@ function RecommendationCard({
           {OUTCOME_ACTIONS.map((outcome) => (
             <Button
               key={outcome}
-              variant={action === outcome ? "default" : "outline"}
+              variant={currentAction === outcome ? "default" : "outline"}
               size="sm"
               disabled={record.isPending}
               onClick={() => mark(outcome)}
-              aria-pressed={action === outcome}
+              aria-pressed={currentAction === outcome}
             >
               {OUTCOME_LABELS[outcome]}
             </Button>

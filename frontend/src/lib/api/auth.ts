@@ -2,7 +2,13 @@ import { apiFetch } from "./client";
 import type { TokenResponse, User } from "./types";
 
 export const authApi = {
-  register: (body: { name: string; email: string; password: string; education_level?: string | null }) =>
+  register: (body: {
+    name: string;
+    email: string;
+    password: string;
+    education_level?: string | null;
+    account_type?: "user" | "employer";
+  }) =>
     apiFetch.post<TokenResponse>("/auth/register", body),
   login: (body: { email: string; password: string }) =>
     apiFetch.post<TokenResponse>("/auth/login", body),

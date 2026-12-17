@@ -11,7 +11,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ClipboardList, History, Loader2, MessageSquareText, Send, Trash2,
 } from "lucide-react";
@@ -41,7 +41,7 @@ import {
   useStartInterview, useSubmitAnswer,
 } from "@/lib/hooks/use-ai";
 import { useJobRoles } from "@/lib/hooks/use-jobs";
-import type { InterviewExchange } from "@/lib/api/types";
+import type { InterviewExchange, InterviewQuestion } from "@/lib/api/types";
 
 const CATEGORY_LABEL: Record<string, string> = {
   technical: "Technical",
@@ -57,19 +57,26 @@ function InterviewContent() {
   const roles = useJobRoles();
   const sessions = useInterviews();
   const start = useStartInterview();
+  const router = useRouter();
 
   const [roleId, setRoleId] = React.useState<number | null>(null);
+  const [sessionId, setSessionId] = React.useState<number | null>(null);
 
-  // Deep link: ?role=<id> from a posting's Apply Pack preselects the role.
+  // Deep links: ?role=<id> from a posting's Apply Pack preselects the role,
+  // and ?session=<id> from the history list reopens a saved interview.
   const searchParams = useSearchParams();
   React.useEffect(() => {
     const fromQuery = Number(searchParams.get("role"));
     if (Number.isFinite(fromQuery) && fromQuery > 0) setRoleId(fromQuery);
   }, [searchParams]);
 
+  React.useEffect(() => {
+    const fromQuery = Number(searchParams.get("session"));
+    if (Number.isInteger(fromQuery) && fromQuery > 0) setSessionId(fromQuery);
+  }, [searchParams]);
+
   const [language, setLanguage] = React.useState<"en" | "bn">("en");
   const preferred = usePreferredLanguage();
-  const [sessionId, setSessionId] = React.useState<number | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -198,7 +205,13 @@ function InterviewContent() {
               />
             </>
           ) : (
-            <SessionRunner sessionId={sessionId} onClose={() => setSessionId(null)} />
+            <SessionRunner
+              sessionId={sessionId}
+              onClose={() => {
+                setSessionId(null);
+                router.replace("/interview");
+              }}
+            />
           )}
     </div>
   );
@@ -311,6 +324,7 @@ function SessionRunner({
 
   const [draft, setDraft] = React.useState("");
   const [activePosition, setActivePosition] = React.useState<number | null>(null);
+  const [followUp, setFollowUp] = React.useState<InterviewQuestion | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   if (session.isPending) return <LoadingPage label="Loading the interview" />;
@@ -338,6 +352,7 @@ function SessionRunner({
         position: current.position,
       });
       setDraft("");
+      setFollowUp(null);
     } catch (caught) {
       setError(errorMessage(caught, "The answer could not be assessed."));
     }
@@ -346,7 +361,8 @@ function SessionRunner({
   async function askFollowUp() {
     setError(null);
     try {
-      await next.mutateAsync(sessionId);
+      const question = await next.mutateAsync(sessionId);
+      setFollowUp(question);
     } catch (caught) {
       setError(errorMessage(caught, "The follow-up question could not be produced."));
     }
@@ -434,6 +450,26 @@ function SessionRunner({
             </Card>
           ) : null}
 
+          {followUp ? (
+            <Card className="border-dashed" role="region" aria-label="Follow-up question">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary">Follow-up</Badge>
+                    <Badge variant="outline">{followUp.difficulty}</Badge>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => setFollowUp(null)}>
+                    Dismiss
+                  </Button>
+                </div>
+                <CardTitle className="text-base leading-relaxed">
+                  {followUp.question}
+                </CardTitle>
+                {followUp.focus ? <CardDescription>{followUp.focus}</CardDescription> : null}
+              </CardHeader>
+            </Card>
+          ) : null}
+
           {current?.feedback ? (
             <FeedbackCard exchange={current} />
           ) : null}
@@ -449,7 +485,10 @@ function SessionRunner({
                 <li key={item.position}>
                   <button
                     type="button"
-                    onClick={() => setActivePosition(item.position)}
+                    onClick={() => {
+                      setActivePosition(item.position);
+                      setFollowUp(null);
+                    }}
                     className={`w-full rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${
                       item.position === current?.position
                         ? "border-primary bg-primary/5"

@@ -7,7 +7,7 @@ missing skills are reported to the user and kept out of the document.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -216,6 +216,121 @@ def test_publishing_notifies_matching_saved_searches_once_per_posting(
     assert len(sent) == 1
     assert sent[0]["to"] == "tracker-user@example.com"
     assert sent[0]["search_name"] == "SQL in Dhaka"
+
+
+def test_failed_publish_alert_does_not_advance_the_watermark(
+    client: TestClient, board, db: Session, monkeypatch
+) -> None:
+    from app.models.tracker import SavedSearch
+    from app.models.user import User
+
+    monkeypatch.setattr(
+        "app.services.mail_service.send_job_alert",
+        lambda *args, **kwargs: "failed",
+    )
+
+    client.post(
+        "/api/tracker/alerts",
+        json={"name": "SQL in Dhaka", "location": "Dhaka", "q": "SQL", "email_alerts": True},
+        headers=board["user"],
+    )
+    _posting(client, board["admin"], title="SQL Data Analyst")
+
+    user = db.scalar(select(User).where(User.email == "tracker-user@example.com"))
+    search = db.scalar(select(SavedSearch).where(SavedSearch.user_id == user.id))
+    db.refresh(search)
+    # A failed delivery must not look like a sent one, or the catch-up sweep
+    # would never retry it.
+    assert search.last_notified_at is None
+
+
+def test_dispatch_due_alerts_sends_one_digest_and_advances_the_watermark(
+    client: TestClient, board, db: Session, monkeypatch
+) -> None:
+    from app.models.tracker import SavedSearch
+    from app.models.user import User
+    from app.services import tracker_service
+
+    digests: list[dict] = []
+    monkeypatch.setattr(
+        "app.services.mail_service.send_job_alert",
+        lambda *args, **kwargs: "file",
+    )
+    monkeypatch.setattr(
+        "app.services.mail_service.send_saved_search_digest",
+        lambda to, name, **kwargs: digests.append({"to": to, **kwargs}) or "file",
+    )
+
+    client.post(
+        "/api/tracker/alerts",
+        json={"name": "SQL in Dhaka", "location": "Dhaka", "q": "SQL", "email_alerts": True},
+        headers=board["user"],
+    )
+    _posting(client, board["admin"], title="SQL Data Analyst")
+
+    user = db.scalar(select(User).where(User.email == "tracker-user@example.com"))
+    search = db.scalar(select(SavedSearch).where(SavedSearch.user_id == user.id))
+    # Simulate a publish whose hook did not deliver: no watermark, and the
+    # search predates the posting so the posting is still due.
+    search.created_at = datetime.now(UTC) - timedelta(hours=1)
+    search.last_notified_at = None
+    db.commit()
+
+    dry = tracker_service.dispatch_due_alerts(db, dry_run=True)
+    assert dry.searches_checked == 1
+    assert dry.searches_matched == 1
+    assert dry.searches_notified == 0
+    assert dry.postings_matched == 1
+    assert digests == []
+    db.refresh(search)
+    assert search.last_notified_at is None
+
+    first = tracker_service.dispatch_due_alerts(db)
+    assert first.searches_notified == 1
+    assert len(digests) == 1
+    assert digests[0]["to"] == "tracker-user@example.com"
+    assert digests[0]["matches"][0][0] == "SQL Data Analyst"
+    db.refresh(search)
+    assert search.last_notified_at is not None
+
+    second = tracker_service.dispatch_due_alerts(db)
+    assert second.searches_matched == 0
+    assert second.searches_notified == 0
+    assert len(digests) == 1
+
+
+def test_dispatch_due_alerts_skips_disabled_and_non_matching_searches(
+    client: TestClient, board, db: Session, monkeypatch
+) -> None:
+    from app.services import tracker_service
+
+    digests: list[dict] = []
+    monkeypatch.setattr(
+        "app.services.mail_service.send_job_alert",
+        lambda *args, **kwargs: "file",
+    )
+    monkeypatch.setattr(
+        "app.services.mail_service.send_saved_search_digest",
+        lambda to, name, **kwargs: digests.append(kwargs) or "file",
+    )
+
+    client.post(
+        "/api/tracker/alerts",
+        json={"name": "disabled", "q": "SQL", "email_alerts": False},
+        headers=board["user"],
+    )
+    client.post(
+        "/api/tracker/alerts",
+        json={"name": "elsewhere", "q": "SQL", "location": "Chattogram", "email_alerts": True},
+        headers=board["user"],
+    )
+    _posting(client, board["admin"], title="SQL Data Analyst")
+
+    result = tracker_service.dispatch_due_alerts(db)
+    assert result.searches_checked == 1
+    assert result.searches_matched == 0
+    assert result.searches_notified == 0
+    assert digests == []
 
 
 def test_resume_pack_uses_only_confirmed_skills_and_stores_the_version(

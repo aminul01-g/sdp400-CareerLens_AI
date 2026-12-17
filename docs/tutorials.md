@@ -106,7 +106,7 @@ rebuild, not just a restart.
 
 ```bash
 cd backend
-python -m pytest                    # 702 tests, about 200 seconds
+python -m pytest                    # 955 tests, a few minutes
 python -m pytest tests/test_ranker.py -v
 python -m pytest -k "ownership"     # by keyword
 python -m pytest --cov=app --cov-report=term-missing
@@ -121,7 +121,7 @@ real regression:
 | Command | What it protects |
 |---|---|
 | `python -m app.ml.evaluation --check` | Exits non-zero if the top-3 hit rate falls below 0.75. The evaluation is a **gate**, not a number. |
-| `python scripts/verify_compliance.py` | 32 repository-level assertions: no legacy code, no tracked secrets, no mock data, ML purity. |
+| `python scripts/verify_compliance.py` | 37 repository-level assertions: no legacy code, no tracked secrets, no mock data, ML purity. |
 | `python scripts/generate_api_docs.py && git diff --exit-code docs/api.md` | The API reference still matches the routes. |
 | `cd frontend && npm run build && npx eslint .` | The frontend still compiles and lints. |
 
@@ -423,7 +423,7 @@ review, and a documented endpoint that does not exist sends someone to a 404.
 | Directory | Access | Layout |
 |---|---|---|
 | `app/(public)/` | Anyone | Public chrome, no session required |
-| `app/(app)/` | Signed in | `src/middleware.ts` guard, plus a server-side session check in the layout |
+| `app/(app)/` | Signed in | `src/proxy.ts` guard, plus a server-side session check in the layout |
 | `app/(admin)/` | Admin role | As above, plus the admin layout |
 
 ```bash
@@ -473,7 +473,7 @@ npm run build
 ```
 
 `npm run build` matters more than `npm run dev`: the build exercises server
-component boundaries and the middleware, which a dev server tolerates.
+component boundaries and the route proxy, which a dev server tolerates.
 
 ---
 

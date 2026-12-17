@@ -129,6 +129,7 @@ def learning_path(job_role_id: int, db: DbSession, user: CurrentUser) -> Learnin
         spec,
         report,
         api_key=provider.api_key,
+        requires_api_key=provider.requires_api_key,
         model=provider.model,
         base_url=provider.base_url,
         timeout=provider.timeout_seconds,

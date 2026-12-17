@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.request
 
 import pytest
 from fastapi.testclient import TestClient
@@ -62,10 +63,233 @@ def test_a_missing_key_is_a_configuration_error_not_a_request() -> None:
         groq.complete([{"role": "user", "content": "hi"}], api_key="")
 
 
+def test_a_keyless_provider_can_complete_without_a_key(monkeypatch) -> None:
+    """Ollama and other local endpoints take no credential.
+
+    The service marks them ``requires_api_key=False``; the client must honour
+    that instead of refusing the call as unconfigured, and must not send an
+    empty bearer token.
+    """
+    sent: list[dict[str, object]] = []
+
+    def _open(request, timeout=None):
+        sent.append(
+            {
+                "url": request.full_url,
+                "headers": {
+                    key.lower(): value for key, value in request.header_items()
+                },
+            }
+        )
+        return _Response({"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr(groq, "_urlopen", _open)
+    text = groq.complete(
+        [{"role": "user", "content": "hi"}],
+        api_key="",
+        requires_api_key=False,
+        model="llama3.1",
+        base_url="http://localhost:11434/v1",
+    )
+    assert text == "ok"
+    assert sent[0]["url"] == "http://localhost:11434/v1/chat/completions"
+    assert "authorization" not in sent[0]["headers"]
+
+
+def test_a_keyless_structured_completion_is_allowed(monkeypatch) -> None:
+    from pydantic import BaseModel
+
+    from app.services.groq_service import run_structured
+    from app.services.llm_provider_service import ResolvedProvider
+
+    monkeypatch.setattr(
+        groq,
+        "_urlopen",
+        _urlopen_returning(
+            {"choices": [{"message": {"content": json.dumps({"a": 1})}}]}
+        ),
+    )
+    parsed = groq.complete_json(
+        [{"role": "user", "content": "x"}],
+        json_schema={"type": "object"},
+        api_key="",
+        requires_api_key=False,
+    )
+    assert parsed == {"a": 1}
+
+    class _Output(BaseModel):
+        a: int
+
+    provider = ResolvedProvider(
+        provider_key="ollama",
+        label="Ollama (local)",
+        base_url="http://localhost:11434/v1",
+        model="llama3.1",
+        api_key="",
+        requires_api_key=False,
+        supports_structured_outputs=True,
+    )
+    result = run_structured(
+        [{"role": "user", "content": "x"}],
+        _Output,
+        provider=provider,
+        attempts=1,
+    )
+    assert result.a == 1
+
+
+def test_run_chat_reaches_a_keyless_provider(monkeypatch) -> None:
+    from app.services.groq_service import run_chat
+    from app.services.llm_provider_service import ResolvedProvider
+
+    seen_headers: dict[str, str] = {}
+    seen_body: dict = {}
+
+    def _open(request, timeout=None):
+        seen_headers.update(
+            {key.lower(): value for key, value in request.header_items()}
+        )
+        seen_body.update(json.loads(request.data.decode("utf-8")))
+        return _Response({"choices": [{"message": {"content": "hello"}}]})
+
+    monkeypatch.setattr(groq, "_urlopen", _open)
+    provider = ResolvedProvider(
+        provider_key="ollama",
+        label="Ollama (local)",
+        base_url="http://localhost:11434/v1",
+        model="llama3.1",
+        api_key="",
+        requires_api_key=False,
+        supports_structured_outputs=False,
+    )
+    assert run_chat([{"role": "user", "content": "hi"}], provider=provider) == "hello"
+    assert seen_body["model"] == "llama3.1"
+    assert "authorization" not in seen_headers
+
+
+def test_a_redirect_is_refused_and_not_retried(monkeypatch) -> None:
+    calls: list[int] = []
+
+    def _open(*args, **kwargs):
+        calls.append(1)
+        raise urllib.error.HTTPError("u", 302, "Found", {}, None)
+
+    monkeypatch.setattr(groq, "_urlopen", _open)
+    with pytest.raises(groq.GroqEndpointError):
+        groq.complete(
+            [{"role": "user", "content": "hi"}],
+            api_key=SECRET,
+            max_retries=3,
+            backoff_seconds=0,
+        )
+    assert len(calls) == 1, "a redirect was followed or retried"
+
+    request = urllib.request.Request("https://provider.example/v1/chat/completions")
+    handler = groq._NoRedirectHandler()
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        handler.redirect_request(
+            request,
+            None,
+            302,
+            "Found",
+            {},
+            "https://169.254.169.254/latest/meta-data",
+        )
+    assert refused.value.code == 302
+    assert isinstance(groq._error_for_status(302), groq.GroqEndpointError)
+
+
+def test_the_endpoint_guard_blocks_internal_destinations(monkeypatch) -> None:
+    import socket
+
+    addresses = {
+        "localhost": "127.0.0.1",
+        "api.example.com": "93.184.216.34",
+    }
+
+    def _resolve(hostname, port, type=0):
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                (addresses[hostname], port),
+            )
+        ]
+
+    monkeypatch.setattr(groq.socket, "getaddrinfo", _resolve)
+    # A local model server over cleartext http is the one allowed local case.
+    groq._ensure_safe_endpoint("http://localhost:11434/v1")
+    # A public host over https is allowed.
+    groq._ensure_safe_endpoint("https://api.example.com/v1")
+    # https must not be aimed at a loopback/private address.
+    with pytest.raises(groq.GroqEndpointError):
+        groq._ensure_safe_endpoint("https://localhost:11434/v1")
+    # Cleartext http must not be aimed at a public address.
+    with pytest.raises(groq.GroqEndpointError):
+        groq._ensure_safe_endpoint("http://api.example.com/v1")
+    # Cloud metadata is refused by literal address, without DNS.
+    with pytest.raises(groq.GroqEndpointError):
+        groq._ensure_safe_endpoint("https://169.254.169.254/latest")
+
+
+def test_a_dual_stack_localhost_resolution_is_allowed_for_cleartext(monkeypatch) -> None:
+    """`localhost` commonly resolves to both ::1 and 127.0.0.1 on Linux.
+
+    Python marks ::1 as ``is_reserved``, so a naive reserved check rejected
+    local Ollama on dual-stack machines. Loopback must pass for http and stay
+    refused for https.
+    """
+    import socket
+
+    def _resolve(hostname, port, type=0):
+        return [
+            (
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("::1", port, 0, 0),
+            ),
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("127.0.0.1", port),
+            ),
+        ]
+
+    monkeypatch.setattr(groq.socket, "getaddrinfo", _resolve)
+    groq._ensure_safe_endpoint("http://localhost:11434/v1")
+    with pytest.raises(groq.GroqEndpointError):
+        groq._ensure_safe_endpoint("https://localhost:11434/v1")
+
+
+def test_a_hostname_resolving_to_a_private_address_is_refused(monkeypatch) -> None:
+    import socket
+
+    def _resolve(hostname, port, type=0):
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("10.0.0.5", port),
+            )
+        ]
+
+    monkeypatch.setattr(groq.socket, "getaddrinfo", _resolve)
+    with pytest.raises(groq.GroqEndpointError):
+        groq._ensure_safe_endpoint("https://internal.example/v1")
+
+
 def test_a_successful_call_returns_the_assistants_text(monkeypatch) -> None:
     monkeypatch.setattr(
-        urllib.request,
-        "urlopen",
+        groq,
+        "_urlopen",
         _urlopen_returning({"choices": [{"message": {"content": "hello"}}]}),
     )
     text = groq.complete(
@@ -88,7 +312,7 @@ def test_the_reasoning_parameters_are_only_sent_to_models_that_understand_them(
         sent.append(json.loads(request.data.decode("utf-8")))
         return _Response({"choices": [{"message": {"content": "{}"}}]})
 
-    monkeypatch.setattr(urllib.request, "urlopen", _open)
+    monkeypatch.setattr(groq, "_urlopen", _open)
 
     groq.complete(
         [{"role": "user", "content": "hi"}],
@@ -106,8 +330,8 @@ def test_the_reasoning_parameters_are_only_sent_to_models_that_understand_them(
 
 def test_a_rate_limit_is_reported_as_a_rate_limit(monkeypatch) -> None:
     monkeypatch.setattr(
-        urllib.request,
-        "urlopen",
+        groq,
+        "_urlopen",
         _urlopen_raising(urllib.error.HTTPError("u", 429, "slow down", {}, None)),
     )
     with pytest.raises(groq.GroqRateLimitedError):
@@ -118,8 +342,8 @@ def test_a_rate_limit_is_reported_as_a_rate_limit(monkeypatch) -> None:
 
 def test_a_rejected_credential_is_reported_as_such(monkeypatch) -> None:
     monkeypatch.setattr(
-        urllib.request,
-        "urlopen",
+        groq,
+        "_urlopen",
         _urlopen_raising(urllib.error.HTTPError("u", 401, "bad key", {}, None)),
     )
     with pytest.raises(groq.GroqAuthenticationError):
@@ -136,7 +360,7 @@ def test_a_provider_failure_is_not_retried_when_it_cannot_help(monkeypatch) -> N
         calls.append(1)
         raise urllib.error.HTTPError("u", 400, "bad schema", {}, None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", _open)
+    monkeypatch.setattr(groq, "_urlopen", _open)
     with pytest.raises(groq.GroqInvalidRequestError):
         groq.complete(
             [{"role": "user", "content": "hi"}], api_key=SECRET, max_retries=3
@@ -151,7 +375,7 @@ def test_a_transient_failure_is_retried_within_the_ceiling(monkeypatch) -> None:
         calls.append(1)
         raise urllib.error.HTTPError("u", 503, "unavailable", {}, None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", _open)
+    monkeypatch.setattr(groq, "_urlopen", _open)
     with pytest.raises(groq.GroqServerError):
         groq.complete(
             [{"role": "user", "content": "hi"}],
@@ -167,15 +391,15 @@ def test_a_body_that_is_not_json_is_an_invalid_response(monkeypatch) -> None:
         def read(self) -> bytes:
             return b"<html>gateway error</html>"
 
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Bad({}))
+    monkeypatch.setattr(groq, "_urlopen", lambda *a, **k: _Bad({}))
     with pytest.raises(groq.GroqInvalidResponseError):
         groq.complete([{"role": "user", "content": "hi"}], api_key=SECRET, max_retries=0)
 
 
 def test_the_key_is_never_in_an_error_message(monkeypatch) -> None:
     monkeypatch.setattr(
-        urllib.request,
-        "urlopen",
+        groq,
+        "_urlopen",
         _urlopen_raising(urllib.error.HTTPError("u", 401, "bad key", {}, None)),
     )
     with pytest.raises(groq.GroqAuthenticationError) as caught:
@@ -365,7 +589,7 @@ def test_the_request_carries_a_user_agent(monkeypatch) -> None:
         sent.append({k.lower(): v for k, v in request.header_items()})
         return _Response({"choices": [{"message": {"content": "{}"}}]})
 
-    monkeypatch.setattr(urllib.request, "urlopen", _open)
+    monkeypatch.setattr(groq, "_urlopen", _open)
     groq.complete([{"role": "user", "content": "hi"}], api_key=SECRET)
     assert sent
     assert sent[0].get("user-agent") == groq.USER_AGENT
@@ -385,7 +609,7 @@ def test_a_rate_limit_is_not_retried(monkeypatch) -> None:
         calls.append(1)
         raise urllib.error.HTTPError("u", 429, "slow down", {}, None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", _open)
+    monkeypatch.setattr(groq, "_urlopen", _open)
     with pytest.raises(groq.GroqRateLimitedError):
         groq.complete(
             [{"role": "user", "content": "hi"}], api_key=SECRET, max_retries=3
@@ -401,7 +625,7 @@ def test_a_transient_server_error_is_still_retried(monkeypatch) -> None:
         calls.append(1)
         raise urllib.error.HTTPError("u", 503, "unavailable", {}, None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", _open)
+    monkeypatch.setattr(groq, "_urlopen", _open)
     with pytest.raises(groq.GroqServerError):
         groq.complete(
             [{"role": "user", "content": "hi"}],
@@ -421,8 +645,8 @@ def test_a_single_element_array_wrapping_the_object_is_unwrapped(monkeypatch) ->
     refused.
     """
     monkeypatch.setattr(
-        urllib.request,
-        "urlopen",
+        groq,
+        "_urlopen",
         _urlopen_returning(
             {"choices": [{"message": {"content": json.dumps([{"role_title": "Data Analyst"}])}}]}
         ),
@@ -438,8 +662,8 @@ def test_a_single_element_array_wrapping_the_object_is_unwrapped(monkeypatch) ->
 def test_a_list_of_several_objects_is_still_refused(monkeypatch) -> None:
     """The unwrapping is for the wrapper, not for lists in general."""
     monkeypatch.setattr(
-        urllib.request,
-        "urlopen",
+        groq,
+        "_urlopen",
         _urlopen_returning(
             {"choices": [{"message": {"content": json.dumps([{"a": 1}, {"b": 2}])}}]}
         ),
@@ -474,7 +698,7 @@ def test_the_provider_error_code_is_kept_for_diagnosis(monkeypatch) -> None:
                 }
             ).encode()
 
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(_JsonError()))
+    monkeypatch.setattr(groq, "_urlopen", lambda *a, **k: (_ for _ in ()).throw(_JsonError()))
     with pytest.raises(groq.GroqInvalidRequestError) as caught:
         groq.complete([{"role": "user", "content": "x"}], api_key=SECRET, max_retries=0)
     assert "json_validate_failed" in str(caught.value)

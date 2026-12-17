@@ -68,3 +68,4 @@ test-results/
 
 # ---- pgAdmin server config ----
 pgadmin/
+*.session.sql

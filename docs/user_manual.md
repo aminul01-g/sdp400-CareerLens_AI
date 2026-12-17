@@ -10,6 +10,8 @@ plus what to do when something goes wrong.
 - [5. Uploading a CV](#5-uploading-a-cv)
 - [6. Getting recommendations](#6-getting-recommendations)
 - [7. Reading your skill gap](#7-reading-your-skill-gap)
+- [7a. Tracking jobs and preparing an application](#7a-tracking-jobs-and-preparing-an-application)
+- [7b. Employer accounts](#7b-employer-accounts)
 - [8. The AI assistant](#8-the-ai-assistant)
 - [9. Admin tools](#9-admin-tools)
 - [10. Troubleshooting](#10-troubleshooting)
@@ -20,7 +22,9 @@ plus what to do when something goes wrong.
 ## 1. Getting an account
 
 Go to the site and choose **Register**. You need a name, an email address and a
-password of at least 8 characters.
+password of at least 8 characters. Choose **Job seeker** as the account type for
+the candidate experience, or **Employer** to submit postings and manage
+applicants (see section 7b). Employer accounts never grant administrator access.
 
 - The email must be a real, deliverable address. It has to be unique — if an
   account already exists with that address you will be told, and you should log in
@@ -271,19 +275,45 @@ ordered by the role's weights, downloadable as DOCX or Markdown, with the
 missing skills reported to you and kept out of the document. The pack is
 stored on your tracker entry, so the version you sent stays retrievable.
 
-**Job tracker** (in the sidebar) is your own pipeline for every job you are
-chasing, including ones found on bdjobs, LinkedIn or a company site. Track
-a board posting with one click, or add a job by hand, then move it through
+**Posting checks and reporting.** Every public posting page shows **Posting
+checks** — explicit per-field results (salary disclosed, deadline stated,
+recently posted, company website provided, application link on the company's
+own domain, description detail, suspicious payment phrases). Each check is
+Passed, Warning or Not stated; they are deterministic and there is no black-box
+"safety score". Signed in, **Report this posting** lets you flag a posting as a
+scam, misleading, discriminatory, expired or another concern with optional
+details. One report is accepted per account per posting, and an administrator
+reviews it in the moderation queue.
+
+**Cover letter studio.** On a posting page's **Prepare your application** card
+(or inside a tracker row), generate a cover letter. The draft is built only
+from your **confirmed** profile facts — headline, bio, confirmed skills,
+confirmed work history, projects, education — plus the posting's title and
+company. Missing facts are never invented. The draft is stored on your tracker
+entry; edit it in the tracker's **Cover letter** dialog, save changes, and
+download the saved version as Markdown or DOCX. Regenerating overwrites your
+edits, so use it deliberately.
+
+**Job tracker and analytics** (in the sidebar) is your own pipeline for every
+job you are chasing, including ones found on bdjobs, LinkedIn or a company site.
+Track a board posting with one click, or add a job by hand, then move it through
 stages (`bookmarked → applying → applied → interviewing → offer`), set a
 follow-up date (overdue ones are flagged at the top), a contact and notes.
 Applications made through CareerLens keep their own auditable record on
-the board; the tracker is your personal record around all of them.
+the board; the tracker is your personal record around all of them. The
+**Pipeline analytics** panel at the top summarizes your own rows: tracked and
+still-active counts, a count for every stage, two rates with their explicit
+numerator and denominator (*outcome recorded* and *interview or beyond*), overdue
+follow-ups, and applications with no movement for more than 14 days. It makes
+no claim about what a "good" rate is.
 
 **Saved searches** live at the bottom of the tracker page — and on the job
 board, "Save these filters as an alert" captures the filters you are
 looking at. A saved search shows its current live matches on demand, and
 when a matching posting is newly published you get an email (if alerts are
-on) — once per posting, never the same one twice.
+on) — once per search and posting, never the same one twice. If a delivery
+could not be made, a scheduled catch-up sweep sends one digest of the missed
+matches instead of dropping them.
 
 **Closing the learning loop.** On the recommendations page, **Your
 progress** graphs your top role's score across your stored runs. The loop
@@ -291,6 +321,28 @@ is: complete roadmap tasks → on each completed task, record the skill it
 targeted at the proficiency you can honestly claim → re-run
 recommendations → watch the delta. The skill itself is never typed by
 you in that step; it comes from the task's verified gap.
+
+## 7b. Employer accounts
+
+Choose **Employer** as the account type when registering. You land on your
+**My job postings** page at `/employer`, where you can create, edit, close and
+delete your own postings and see views, saves and applications.
+
+- **Submitting a posting.** **New posting** opens the posting form. A new
+  submission is saved as **Pending review** and is not visible on the public
+  job board. It can never be featured by the employer. Editing a submitted or
+  published posting sends it back to **Pending review**.
+- **Administrator review.** An administrator sees pending submissions in
+  `/admin/postings`, checks the details and publishes, closes, archives or
+  deletes them. Publishing is what makes a posting public.
+- **Applicants.** Open one of your postings to see its **Applications** table.
+  Candidates who applied through CareerLens (or recorded an external
+  application) appear with their name, email, method, note and date; change
+  their **Pipeline status** (`applied → shortlisted → interview → offer`, or
+  `rejected` / `withdrawn`) and they see the change under **My applications**.
+- **Ownership.** Employers can only read or change their own postings and
+  applicants; another employer gets "not found". Employer accounts cannot open
+  admin pages and do not have the administrator role.
 
 ## 8. The AI assistant
 
@@ -406,7 +458,9 @@ you do not have it.
 
 | Page | What it does |
 |---|---|
-| Overview | Real counts: users, roles, skills, runs, most-required skills. |
+| Overview | Real counts: users, roles, skills, runs, most-required skills, plus board counts including published/draft/pending-review postings, applications, saves, views and open reports. |
+| Job postings | Every posting in every state, including **Pending review** employer submissions with the employer's email. Create drafts, publish, close, archive or delete where allowed; open a posting to see its applications and edit it. |
+| Posting reports | Candidate flags on postings. Filter by status (`open`, `reviewing`, `resolved`, `dismissed`), set a disposition and resolution note. A report never deletes a posting automatically. |
 | Job roles | Browse all 100 roles. Create, edit and delete them. Edit the weight of each required skill, the role's level and the experience it expects. |
 | Users | List accounts. Change a user's role. |
 | Taxonomy | Browse the 250 skills. Add, edit and remove them. |
@@ -453,9 +507,18 @@ minute, for instance. The response says how long to wait in the `Retry-After`
 header. Wait, and try again. If you are scripting against the API, slow down.
 
 **"You do not have permission to perform this action"**
-Either the account lacks the admin role, or the resource belongs to another user.
-The second case returns this same message by design — confirming that a record
-exists would leak information.
+Either the account lacks the admin/employer role, or the resource belongs to
+another user or employer. The second case returns this same message by design —
+confirming that a record exists would leak information.
+
+**"You have already reported this posting"**
+Each account can report a posting once. Your existing report is already in the
+moderation queue; an administrator will review it.
+
+**An employer posting does not appear on the job board**
+New and edited employer postings stay in **Pending review** until an
+administrator publishes them. Check the status badge on the employer posting
+page.
 
 **"Email already registered"**
 That address is in use. Log in instead.
@@ -484,10 +547,12 @@ Only PDF and DOCX. Not DOC, not RTF, not an image.
 Your profile has no skills, so coverage is 0 everywhere. Add skills first.
 
 **"The AI assistant is not enabled on this deployment"**
-The AI layer needs a model provider, and this deployment has no key configured.
-Everything else in CareerLens — CV analysis, career matching, the skill-gap
-report — works without it. An administrator can turn it on by setting
-`GROQ_API_KEY` in the deployment's environment; there is nothing else to do.
+The AI layer needs a model provider, and none is configured for your account or
+by the deployment. Everything else in CareerLens — CV analysis, career matching,
+the skill-gap report — works without it. You can configure your own provider in
+**LLM settings** (a hosted OpenAI-compatible endpoint or a keyless local server
+such as Ollama), or an administrator can set `GROQ_API_KEY` in the deployment's
+environment.
 
 **"The AI service is temporarily unavailable"**
 The model provider could not be reached, or answered with something the

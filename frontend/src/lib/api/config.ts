@@ -77,10 +77,10 @@ export const TOKEN_KEY = "careerlens_token";
 export const USER_KEY = "careerlens_user";
 
 /**
- * Cookie names, shared with `src/middleware.ts` and the server-side layouts.
+ * Cookie names, shared with `src/proxy.ts` and the server-side layouts.
  *
- * The session is dual-written: localStorage for the fetch client, cookies so Edge
- * middleware and the React server components can see it. See
+ * The session is dual-written: localStorage for the fetch client, cookies so the
+ * proxy and the React server components can see it. See
  * `src/lib/auth/session.ts` for why both.
  */
 export const TOKEN_COOKIE = "careerlens_token";

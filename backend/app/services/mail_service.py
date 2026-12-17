@@ -165,6 +165,38 @@ def send_job_alert(
     return send(to, f"New matching job: {posting_title}", body)
 
 
+def send_saved_search_digest(
+    to: str,
+    name: str,
+    *,
+    search_name: str,
+    matches: list[tuple[str, str, str, int]],
+) -> str:
+    """New matches for one saved search, grouped into a single message.
+
+    The publish hook mails one posting at a time. This is the batched
+    counterpart used by the catch-up sweep, where several postings may have
+    been published while delivery was failing or nobody was running the hook.
+    ``matches`` is ``(title, company, location, posting_id)``.
+    """
+    count = len(matches)
+    lines = "\n".join(
+        f"- {title} at {company} ({location}) — /jobs/{posting_id}"
+        for title, company, location, posting_id in matches
+    )
+    body = (
+        f"Hello {name or 'there'},\n\n"
+        f'{count} new job{"s" if count != 1 else ""} match your saved search '
+        f'"{search_name}":\n\n'
+        f"{lines}\n\n"
+        "Open CareerLens to see all matches: /jobs\n\n"
+        "You are receiving this because email alerts are on for that saved search. "
+        "Turn them off any time from the tracker page.\n"
+    )
+    noun = "match" if count == 1 else "matches"
+    return send(to, f'{count} new job {noun} for "{search_name}"', body)
+
+
 def send_password_reset_email(to: str, name: str, link: str) -> str:
     """The "reset your password" message."""
     body = (
