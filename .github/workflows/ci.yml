@@ -100,6 +100,9 @@ jobs:
         # docs/api.md and docs/erd.md are generated from the live system and
         # are supposed to be regenerated whenever a route or a column moves.
         # A test asserts that; this step reports the diff if it is stale.
+        env:
+          DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
+          JWT_SECRET_KEY: ci-secret-key-that-is-definitely-long-enough-123456
         run: |
           python scripts/generate_api_docs.py
           git diff --exit-code -- ../docs/api.md \
