@@ -12,7 +12,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Award, CheckCircle2, Circle, ClipboardList, FileSearch, FileText, FolderGit2,
+  Award, Briefcase, CheckCircle2, Circle, ClipboardList, FileSearch, FileText, FolderGit2,
   GraduationCap, LayoutDashboard, MessagesSquare, Route, Sparkles, Target, TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,8 +22,10 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingPage } from "@/components/shared/Loading";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { JobPostingCard } from "@/features/jobs/JobPostingCard";
 import { useAiStatus } from "@/lib/hooks/use-ai";
 import { useDashboardSummary, useProfileCompleteness } from "@/lib/hooks/use-dashboard";
+import { usePostings } from "@/lib/hooks/use-postings";
 
 /** The AI workspace's four entry points, shown on the dashboard. */
 const aiTools = [
@@ -58,6 +60,7 @@ export default function DashboardPage() {
   const summary = useDashboardSummary();
   const completeness = useProfileCompleteness();
   const aiStatus = useAiStatus();
+  const latestJobs = usePostings({ sort: "match", page: 1, page_size: 3 });
 
   const aiEnabled = aiStatus.data?.enabled === true;
 
@@ -87,6 +90,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       <PageHeader
+        eyebrow="Overview"
         title={`Welcome back, ${user?.name?.split(" ")[0] ?? "there"}`}
         description={
           stats.latest_run_at
@@ -104,29 +108,38 @@ export default function DashboardPage() {
       />
 
       {stats.top_role_title ? (
-        <Card className="border-primary/30 bg-primary/5">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <LayoutDashboard className="h-5 w-5 text-primary" aria-hidden="true" />
-              Your latest top match
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xl font-semibold">{stats.top_role_title}</p>
-              {/* Not `text-muted-foreground`: on this tinted card it lands at
-                  4.42:1, just under the 4.5:1 that WCAG AA asks for. The
-                  browser suite caught it once a user had a recommendation
-                  run, which is the normal state rather than an edge case. */}
-              <p className="text-sm text-foreground/70">
+        // Fixed navy in both themes, so white and slate-200 text keep their
+        // contrast however the reader's OS colour scheme is set.
+        <Card className="overflow-hidden border-0 bg-gradient-hero text-white shadow-medium">
+          <CardContent className="flex flex-wrap items-center justify-between gap-6 p-6 sm:p-8">
+            <div className="min-w-0 space-y-2">
+              <p className="flex items-center gap-2 text-sm font-medium text-slate-200">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15">
+                  <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                </span>
+                Your latest top match
+              </p>
+              <p className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">
+                {stats.top_role_title}
+              </p>
+              <p className="text-sm text-slate-200">
                 {stats.total_recommendation_runs} run
                 {stats.total_recommendation_runs === 1 ? "" : "s"} so far
               </p>
+              <Button
+                asChild
+                size="sm"
+                className="mt-2 bg-white text-navy-deep shadow-sm hover:bg-slate-100"
+              >
+                <Link href="/recommendations">View recommendations</Link>
+              </Button>
             </div>
             {stats.top_compatibility_pct != null ? (
               <div className="text-right">
-                <p className="text-3xl font-bold text-primary">{stats.top_compatibility_pct}%</p>
-                <p className="text-xs text-foreground/70">compatibility</p>
+                <p className="text-5xl font-bold tabular-nums tracking-tight">
+                  {stats.top_compatibility_pct}%
+                </p>
+                <p className="mt-1 text-sm text-slate-200">compatibility</p>
               </div>
             ) : null}
           </CardContent>
@@ -140,13 +153,15 @@ export default function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {metrics.map((metric) => (
             <Link key={metric.label} href={metric.href} className="group">
-              <Card className="h-full transition-colors group-hover:border-primary/50">
-                <CardContent className="flex items-center justify-between p-5">
+              <Card className="h-full transition-all group-hover:border-primary/40 group-hover:shadow-medium">
+                <CardContent className="flex items-center justify-between gap-4 p-5">
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">{metric.label}</p>
-                    <p className="text-2xl font-bold">{metric.value}</p>
+                    <p className="text-2xl font-bold tabular-nums tracking-tight">{metric.value}</p>
                   </div>
-                  <metric.icon className="h-5 w-5 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <metric.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
                 </CardContent>
               </Card>
             </Link>
@@ -164,8 +179,8 @@ export default function DashboardPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              <p className="text-3xl font-bold tabular-nums tracking-tight">{progress.score}%</p>
               <Progress value={progress.score} aria-label={`Profile is ${progress.score}% complete`} />
-              <p className="text-2xl font-bold">{progress.score}%</p>
             </CardContent>
           </Card>
 
@@ -202,6 +217,24 @@ export default function DashboardPage() {
         </section>
       ) : null}
 
+      {(latestJobs.data?.items.length ?? 0) > 0 ? (
+        <section aria-labelledby="jobs-heading" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="jobs-heading" className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              <Briefcase className="h-4 w-4" aria-hidden="true" /> Latest job openings for you
+            </h2>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/jobs">See all jobs</Link>
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3">
+            {latestJobs.data!.items.map((posting) => (
+              <JobPostingCard key={posting.id} posting={posting} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section aria-labelledby="ai-heading" className="space-y-3">
         <h2 id="ai-heading" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           AI assistant
@@ -209,18 +242,20 @@ export default function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {aiTools.map((tool) => (
             <Link key={tool.href} href={tool.href} className="group">
-              <Card className="h-full transition-colors group-hover:border-primary/50">
-                <CardContent className="space-y-1 p-5">
-                  <tool.icon className="h-5 w-5 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
-                  <p className="pt-1 font-medium">{tool.label}</p>
-                  <p className="text-sm text-muted-foreground">{tool.description}</p>
+              <Card className="h-full transition-all group-hover:border-primary/40 group-hover:shadow-medium">
+                <CardContent className="space-y-2.5 p-5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <tool.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="font-semibold tracking-tight">{tool.label}</p>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{tool.description}</p>
                 </CardContent>
               </Card>
             </Link>
           ))}
         </div>
         {!aiEnabled ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="rounded-xl bg-muted px-4 py-3 text-sm leading-relaxed text-muted-foreground">
             The AI tools are not enabled on this deployment. Everything else on
             this page — the matching, the skill gap, the CV analysis — works
             without them.

@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { errorMessage } from "@/lib/api/client";
-import { takeSessionNotice } from "@/lib/auth/session";
+import { getStoredUser, takeSessionNotice } from "@/lib/auth/session";
 import { loginSchema, type LoginInput } from "@/lib/schemas";
 
 function LoginForm() {
@@ -63,7 +63,8 @@ function LoginForm() {
       await login(parsed.data.email, parsed.data.password);
       // Send the user back to where the guard intercepted them, but only to a
       // same-origin path — an attacker-supplied absolute URL must not be honoured.
-      const target = from && from.startsWith("/") && !from.startsWith("//") ? from : "/dashboard";
+      const defaultTarget = getStoredUser()?.role === "employer" ? "/employer" : "/dashboard";
+      const target = from && from.startsWith("/") && !from.startsWith("//") ? from : defaultTarget;
       // A **full page load**, not a client-side route change.
       //
       // The header prefetches the protected routes, and Next.js prefetches them
@@ -104,12 +105,12 @@ function LoginForm() {
 
   return (
     <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-2xl">
+      <Card className="w-full max-w-md shadow-medium">
+        <CardHeader className="space-y-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <LogIn className="h-5 w-5" aria-hidden="true" />
-            Welcome back
-          </CardTitle>
+          </span>
+          <CardTitle className="text-2xl">Welcome back</CardTitle>
           <CardDescription>Sign in to see your AI/ML role recommendations.</CardDescription>
         </CardHeader>
         <CardContent>

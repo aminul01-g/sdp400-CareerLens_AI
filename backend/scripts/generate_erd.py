@@ -45,7 +45,20 @@ TABLE_PURPOSE: dict[str, str] = {
     "learning_roadmap_task": "One task in a plan, with the learner's progress on it.",
     "interview_session": "A mock interview, with the rubric that was in force.",
     "interview_exchange": "One question, the answer, and the feedback that followed.",
+    "llm_provider_config": "A user-saved LLM provider connection. The API key is AES-256-GCM ciphertext, never plain text.",
     "feedback": "Optional. Not one of the proposal's nine modules.",
+    "job_posting": "A vacancy. Admin-created or employer-submitted; only published rows are public.",
+    "saved_job": "A candidate's bookmark on a posting, unique per user and posting.",
+    "job_application": "A candidate's application to a posting, with stage and saved resume/cover-letter text.",
+    "job_view": "One view event for a posting, used for engagement counts.",
+    "job_tracker_entry": "A candidate's private tracker row for any job, with stage, follow-up and cover letter.",
+    "saved_search": "A candidate's saved job-board query and digest-alert preference.",
+    "job_posting_report": "A candidate report on a posting with moderation disposition and note.",
+    "auth_token": "Single-use or rotatable account tokens (verification, password reset, refresh).",
+    "audit_log": "Append-only record of privileged and security-relevant actions.",
+    "rate_limit_event": "Persisted rate-limit counters so limits survive restarts and workers.",
+    "work_history": "One employment entry, including user-confirmed flags.",
+    "recommendation_feedback": "A candidate's relevance feedback on a shortlisted role.",
 }
 
 

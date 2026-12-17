@@ -32,7 +32,7 @@ from app.models.resume import ResumeUpload
 from app.models.user import User
 from app.schemas.ai import CvAdviceRead, CvAdviceRequest
 from app.schemas.llm import CvAdviceOutput
-from app.services import ai_context_service, groq_service
+from app.services import ai_context_service, groq_service, llm_provider_service
 
 logger = logging.getLogger("app.services.cv_advisor")
 
@@ -71,7 +71,9 @@ def advise(
     request: CvAdviceRequest,
 ) -> CvAdviceRead:
     """Suggest how to present a CV more effectively, without inventing anything."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     cv_text = request.cv_text.strip()
     if request.resume_upload_id is not None:
         cv_text = _load_cv_text(db, user, request.resume_upload_id)
@@ -106,13 +108,14 @@ def advise(
     advice = groq_service.run_structured(
         messages,
         CvAdviceOutput,
+        provider=provider,
         schema_name="cv_advice",
         reasoning_effort="medium",
         max_completion_tokens=5000,
     )
 
     return CvAdviceRead(
-        generated_by=f"groq:{groq_service.provider_status().get('model', '')}",
+        generated_by=provider.generated_by,
         language=language,
         effective_summary=list(advice.effective_summary),
         emphasise=list(advice.emphasise),

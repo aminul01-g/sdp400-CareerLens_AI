@@ -1,5 +1,7 @@
 import { apiFetch } from "./client";
-import type { Page, RecommendationResponse, RunDetail, RunSummary } from "./types";
+import type {
+  Page, ProgressResponse, RecommendationResponse, RunDetail, RunSummary,
+} from "./types";
 
 export const recommendationsApi = {
   /** Triggered by a button, never on mount, so opening the page costs nothing. */
@@ -9,6 +11,12 @@ export const recommendationsApi = {
     apiFetch.get<Page<RunSummary>>("/recommendations/runs", query),
   /** Reads a stored run. Never recomputes — history must not change under us. */
   run: (id: number) => apiFetch.get<RunDetail>(`/recommendations/runs/${id}`),
+  /** Compatibility trend across stored runs (closed-loop evidence). */
+  progress: (jobRoleId?: number | null) =>
+    apiFetch.get<ProgressResponse>(
+      "/recommendations/progress",
+      jobRoleId ? { job_role_id: jobRoleId } : undefined,
+    ),
 
   /**
    * Say what the user thought of a recommended role.

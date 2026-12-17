@@ -28,16 +28,16 @@ const isBrowser = typeof window !== "undefined";
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 /**
- * Mirror a value into a cookie readable by `middleware.ts`.
+ * Mirror a value into a cookie readable by `proxy.ts`.
  *
  * The API client reads the token from `localStorage` (preserving the existing UX),
- * but Edge middleware **cannot** read `localStorage` — it only has access to
- * cookies. Without this mirror, the route guards in `src/middleware.ts` would be
- * dead code that silently allowed every anonymous visitor straight into
- * `/dashboard`, which is the exact defect the guards exist to fix.
+ * but `localStorage` is client-only, so the server-side proxy only has access to
+ * cookies. Without this mirror, the route guards in `src/proxy.ts` would be dead
+ * code that silently allowed every anonymous visitor straight into `/dashboard`,
+ * which is the exact defect the guards exist to fix.
  *
  * The cookie is deliberately not `httpOnly`: the browser bundle never needs to
- * read it, but a non-`httpOnly` cookie is what allows the Edge runtime to see it.
+ * read it, but a non-`httpOnly` cookie is what allows the proxy to see it.
  * The *authoritative* session check is still the server-side one in
  * `app/(app)/layout.tsx` and `require_role("admin")` on the API, neither of which
  * this cookie can influence. See docs/report.md.

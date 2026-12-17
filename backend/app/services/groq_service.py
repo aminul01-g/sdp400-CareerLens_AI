@@ -26,12 +26,13 @@ Provider text stays internal  Every provider failure is mapped onto one of
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.exceptions import (
     FeatureDisabledError,
     TooManyRequestsError,
@@ -40,6 +41,10 @@ from app.core.exceptions import (
 )
 from app.ml import groq
 from app.schemas.llm import to_groq_schema
+from app.services.llm_provider_service import (
+    ResolvedProvider,
+    provider_from_settings,
+)
 
 logger = logging.getLogger("app.services.groq")
 
@@ -49,25 +54,33 @@ ModelT = TypeVar("ModelT", bound=BaseModel)
 DEFAULT_SCHEMA_NAME = "careerlens_response"
 
 
-def ai_is_available(settings: Settings | None = None) -> bool:
+def ai_is_available(
+    settings: Settings | None = None, provider: ResolvedProvider | None = None
+) -> bool:
     """Whether the AI layer is configured and can be used."""
-    resolved = settings or get_settings()
-    return resolved.groq_is_configured
+    if provider is not None:
+        return provider.is_usable
+    return provider_from_settings(settings) is not None
 
 
-def require_provider(settings: Settings | None = None) -> Settings:
-    """Return the settings, or refuse if the provider is not usable.
+def require_provider(
+    settings: Settings | None = None, provider: ResolvedProvider | None = None
+) -> ResolvedProvider:
+    """Return the provider to use, or refuse if none is usable.
 
     The refusal is a 503 with the same ``feature_disabled`` code the
     application already uses for the optional learning path, so the frontend
-    has one "this deployment has no AI" path rather than two.
+    has one "no AI" path rather than two. A caller that resolved a per-user
+    provider passes it in; everyone else gets the deployment's environment
+    provider, which is the pre-existing behaviour.
     """
-    resolved = settings or get_settings()
-    if not resolved.groq_is_configured:
+    resolved = provider or provider_from_settings(settings)
+    if resolved is None or not resolved.is_usable:
         raise FeatureDisabledError(
-            "The AI assistant is not enabled on this deployment. Everything else "
-            "in CareerLens — CV analysis, career matching and skill-gap analysis — "
-            "works without it. Set GROQ_API_KEY to turn it on."
+            "The AI assistant is not enabled. Everything else in CareerLens — "
+            "CV analysis, career matching and skill-gap analysis — works "
+            "without it. Add your own provider in LLM settings, or set "
+            "GROQ_API_KEY on this deployment."
         )
     return resolved
 
@@ -117,6 +130,7 @@ def run_chat(
     messages: list[dict[str, str]],
     *,
     settings: Settings | None = None,
+    provider: ResolvedProvider | None = None,
     temperature: float = 0.6,
     reasoning_effort: str = "medium",
     max_completion_tokens: int = 3000,
@@ -131,15 +145,16 @@ def run_chat(
     enough for a short reply and too tight for a considered one, and a
     truncated answer ends mid-sentence with no sign that it was cut.
     """
-    resolved = require_provider(settings)
+    resolved = require_provider(settings, provider)
     try:
         return groq.complete(
             messages,
-            api_key=resolved.provider_api_key,
-            model=resolved.provider_model,
-            base_url=resolved.provider_base_url,
-            timeout=resolved.provider_timeout_seconds,
-            max_retries=resolved.groq_max_retries,
+            api_key=resolved.api_key,
+            requires_api_key=resolved.requires_api_key,
+            model=resolved.model,
+            base_url=resolved.base_url,
+            timeout=resolved.timeout_seconds,
+            max_retries=resolved.max_retries,
             temperature=temperature,
             reasoning_effort=reasoning_effort,
             max_completion_tokens=max_completion_tokens,
@@ -154,6 +169,7 @@ def run_structured(
     *,
     schema_name: str = DEFAULT_SCHEMA_NAME,
     settings: Settings | None = None,
+    provider: ResolvedProvider | None = None,
     temperature: float = 0.4,
     reasoning_effort: str = "medium",
     max_completion_tokens: int = 4000,
@@ -166,35 +182,69 @@ def run_structured(
     a field the provider invents is a field validation rejects.
 
     A structured answer that does not match the requested shape is retried
-    **once**, with the output-shape rule added to the prompt. The provider's
-    own error message for this case is "please adjust your prompt", and the
-    adjustment is known: the response occasionally arrives as a single-element
-    array wrapping the object. The retry is bounded, so a provider that is
-    consistently wrong costs one extra call and then a clean error.
+    **once**. Two ways of asking, because user-configured providers differ
+    here: a provider with strict JSON-schema support is asked that way first
+    (the shape is then guaranteed by constrained decoding), and a provider
+    without it — or one that refuses the schema request — is asked in plain
+    text with the schema written into the prompt and the answer parsed here.
+    Either way the Pydantic validation below is the gate, and the retry is
+    bounded, so a provider that is consistently wrong costs one extra call
+    and then a clean error.
     """
-    resolved = require_provider(settings)
+    resolved = require_provider(settings, provider)
     schema = to_groq_schema(model)
     last_failure: Exception | None = None
+    plain_messages: list[dict[str, str]] | None = None
+
+    def _plain() -> list[dict[str, str]]:
+        nonlocal plain_messages
+        if plain_messages is None:
+            plain_messages = _with_plain_schema_rule(messages, schema)
+        return plain_messages
 
     for attempt in range(max(1, attempts)):
+        use_schema = resolved.supports_structured_outputs and attempt == 0
         try:
-            raw = groq.complete_json(
-                messages,
-                json_schema=schema,
-                schema_name=schema_name,
-                api_key=resolved.provider_api_key,
-                model=resolved.provider_model,
-                base_url=resolved.provider_base_url,
-                timeout=resolved.provider_timeout_seconds,
-                max_retries=resolved.groq_max_retries,
-                temperature=temperature,
-                reasoning_effort=reasoning_effort,
-                max_completion_tokens=max_completion_tokens,
-            )
+            if use_schema:
+                raw = groq.complete_json(
+                    messages,
+                    json_schema=schema,
+                    schema_name=schema_name,
+                    api_key=resolved.api_key,
+                    requires_api_key=resolved.requires_api_key,
+                    model=resolved.model,
+                    base_url=resolved.base_url,
+                    timeout=resolved.timeout_seconds,
+                    max_retries=resolved.max_retries,
+                    temperature=temperature,
+                    reasoning_effort=reasoning_effort,
+                    max_completion_tokens=max_completion_tokens,
+                )
+            else:
+                text = groq.complete(
+                    _plain(),
+                    api_key=resolved.api_key,
+                    requires_api_key=resolved.requires_api_key,
+                    model=resolved.model,
+                    base_url=resolved.base_url,
+                    timeout=resolved.timeout_seconds,
+                    max_retries=resolved.max_retries,
+                    temperature=temperature,
+                    reasoning_effort=reasoning_effort,
+                    max_completion_tokens=max_completion_tokens,
+                )
+                raw = _parse_plain_json(text)
         except groq.GroqInvalidRequestError as exc:
             last_failure = exc
-            if attempt + 1 < attempts and "json_validate_failed" in str(exc):
-                messages = _with_output_rule(messages)
+            if attempt + 1 < attempts and use_schema:
+                # The provider refused strict schema mode. Ask again in plain
+                # text with the schema in the prompt rather than failing a
+                # feature the provider could otherwise serve.
+                continue
+            raise _translate(exc) from exc
+        except groq.GroqInvalidResponseError as exc:
+            last_failure = exc
+            if attempt + 1 < attempts:
                 continue
             raise _translate(exc) from exc
         except Exception as exc:
@@ -205,7 +255,6 @@ def run_structured(
         except ValidationError as exc:
             last_failure = exc
             if attempt + 1 < attempts:
-                messages = _with_output_rule(messages)
                 continue
             # The provider's own error is not shown. What is shown is that the
             # answer did not match the shape the application asked for, which
@@ -241,15 +290,81 @@ def _with_output_rule(messages: list[dict[str, str]]) -> list[dict[str, str]]:
     return [first, *messages[1:]]
 
 
+def _with_plain_schema_rule(
+    messages: list[dict[str, str]], schema: dict[str, Any]
+) -> list[dict[str, str]]:
+    """The prompt for a provider without strict JSON-schema mode.
 
-def provider_status(settings: Settings | None = None) -> dict[str, Any]:
+    The schema itself is written into the existing user message, beside the
+    output-shape rule. Validation still happens against the Pydantic model,
+    so a provider that ignores the schema is caught exactly as surely as one
+    whose constrained decoder failed.
+    """
+    ruled = _with_output_rule(messages)
+    if not ruled:
+        return ruled
+    first = dict(ruled[0])
+    first["content"] = (
+        f"{first.get('content', '')}\n\n"
+        "Respond with ONLY a JSON object (no markdown fences, no commentary) "
+        f"matching this JSON Schema exactly:\n{json.dumps(schema)}"
+    )
+    return [first, *ruled[1:]]
+
+
+def _parse_plain_json(text: str) -> dict[str, Any]:
+    """Parse a plain-text provider answer into a JSON object.
+
+    Lenient about the wrapping a chat model may add — a markdown fence, a
+    sentence of preamble, the one-element array the strict decoder was
+    observed producing — and nothing else. The result still has to survive
+    Pydantic validation against the requested model before it is used.
+    """
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        cleaned = "\n".join(
+            line for line in lines if not line.strip().startswith("```")
+        ).strip()
+    candidates = [cleaned]
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(cleaned[start : end + 1])
+    start, end = cleaned.find("["), cleaned.rfind("]")
+    if start != -1 and end > start:
+        candidates.append(cleaned[start : end + 1])
+
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, list) and len(parsed) == 1 and isinstance(parsed[0], dict):
+            parsed = parsed[0]
+        if isinstance(parsed, dict):
+            return parsed
+    raise groq.GroqInvalidResponseError("provider response was not usable JSON")
+
+
+def generated_by_for(provider: ResolvedProvider | None) -> str:
+    """The ``provider:model`` label for a generated artefact."""
+    return provider.generated_by if provider is not None else ""
+
+
+def provider_status(
+    settings: Settings | None = None, provider: ResolvedProvider | None = None
+) -> dict[str, Any]:
     """What the frontend is allowed to know about the provider.
 
-    The model name and whether the feature is on. Never the key, never the
-    base URL's credentials, never a request.
+    Whether the feature is on, which model is answering, and which provider
+    it is. Never the key, never the base URL's credentials, never a request.
     """
-    resolved = settings or get_settings()
+    resolved = provider or provider_from_settings(settings)
+    if resolved is None or not resolved.is_usable:
+        return {"enabled": False, "model": "", "provider_key": "", "source": "none"}
     return {
-        "enabled": resolved.groq_is_configured,
-        "model": resolved.provider_model if resolved.groq_is_configured else "",
+        "enabled": True,
+        "model": resolved.model,
+        "provider_key": resolved.provider_key,
+        "source": resolved.source,
     }

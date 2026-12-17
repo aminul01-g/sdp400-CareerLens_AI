@@ -8,7 +8,7 @@
  * `successRate: "94%"` — numbers with no relationship to anything.
  */
 import Link from "next/link";
-import { Activity, Briefcase, Cpu, Database, GraduationCap, Users } from "lucide-react";
+import { Activity, Briefcase, Cpu, Database, Eye, Flag, GraduationCap, Send, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +33,10 @@ export default function AdminOverviewPage() {
   const data = overview.data;
 
   const stats = [
+    { label: "Live job postings", value: data.published_postings ?? 0, hint: `${data.draft_postings ?? 0} drafts waiting`, icon: Send, href: "/admin/postings" },
+    { label: "Pending review", value: data.pending_review_postings ?? 0, hint: "employer submissions to check", icon: Briefcase, href: "/admin/postings" },
+    { label: "Open reports", value: data.open_reports ?? 0, hint: "candidate reports awaiting moderation", icon: Flag, href: "/admin/reports" },
+    { label: "Applications", value: data.applications_total ?? 0, hint: `${data.saves_total ?? 0} saves · ${data.views_total ?? 0} views`, icon: Eye, href: "/admin/postings" },
     { label: "Job roles", value: data.role_count, hint: `${data.active_role_count} active`, icon: Briefcase, href: "/admin/jobs" },
     { label: "Taxonomy skills", value: data.skill_count, hint: `${data.alias_count} aliases`, icon: Cpu },
     { label: "Users", value: data.user_count, hint: "registered accounts", icon: Users },
@@ -47,7 +51,7 @@ export default function AdminOverviewPage() {
         actions={<Button asChild><Link href="/admin/jobs">Manage job roles</Link></Button>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map((stat) => (
           <Card key={stat.label}>
             <CardContent className="p-5">

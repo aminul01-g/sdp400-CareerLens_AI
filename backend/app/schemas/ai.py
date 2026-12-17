@@ -56,6 +56,13 @@ class AiStatusRead(BaseModel):
     model: str = ""
     features: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=lambda: ["en", "bn"])
+    #: Which provider is answering for this user: a preset key such as
+    #: ``groq``, or empty when the AI layer is off.
+    provider_key: str = ""
+    #: Where that provider came from: ``user`` (the user's saved default in
+    #: LLM settings), ``environment`` (the deployment's ``GROQ_*`` settings),
+    #: or ``none``.
+    source: str = "none"
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +213,19 @@ class RoadmapSummaryRead(BaseModel):
     completed_tasks: int = 0
     total_tasks: int = 0
     progress_pct: float = 0.0
+
+
+class RoadmapSkillOutcomeRequest(BaseModel):
+    """``POST /api/ai/roadmaps/{id}/tasks/{task_key}/skill-outcome``.
+
+    The learner's own statement, after completing the task, of the level
+    they can now honestly claim for the skill the task targeted. The skill
+    itself is *not* chosen by the caller: it comes from the completed
+    task's verified gap slug, so this endpoint cannot add a skill the
+    engine never reported missing.
+    """
+
+    proficiency: Annotated[int, Field(ge=1, le=5)] = 3
 
 
 class RoadmapTaskUpdate(BaseModel):

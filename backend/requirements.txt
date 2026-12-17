@@ -26,6 +26,11 @@ psycopg[binary]==3.2.3            # PostgreSQL 16 driver
 # ---- Auth ----
 PyJWT==2.10.1
 passlib[bcrypt]==1.7.4
+cryptography==50.0.1              # AES-256-GCM sealing of user-supplied LLM provider
+                                # API keys at rest (app/core/credentials.py). Pinned
+                                # explicitly rather than inherited transitively via
+                                # pdfminer.six, so a dependency reshuffle cannot
+                                # silently drop the encryption the keys rely on.
 bcrypt==4.0.1                     # pinned: passlib 1.7.4 predates bcrypt 4.1+ and
                                    # emits a spurious "has no attribute __about__" warning
                                    # on 4.2.x. Hashing is unaffected either way, but the

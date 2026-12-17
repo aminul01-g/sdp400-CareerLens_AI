@@ -43,10 +43,13 @@ machine can do, done properly.
 
 | Spec | What it does | Result |
 |---|---|---|
-| `a11y.spec.ts` | Runs `axe-core` over every route in both colour schemes, with the WCAG 2.2 A and AA rule sets (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) | **No violations.** 19 routes, light and dark |
+| `a11y.spec.ts` | Runs `axe-core` over every route in both colour schemes, with the WCAG 2.2 A and AA rule sets (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) | **No violations.** 24 public/signed-in routes in light and dark (including `/tracker`); 9 admin routes including `/admin/reports` when credentials are supplied |
 | `keyboard.spec.ts` | Tab order, the skip link, a visible focus indicator on every focusable control, focus trapping in a modal, `Escape` to close, and focus returning to the control that opened the dialog | **Passing.** |
 | `reflow.spec.ts` | 320 CSS pixels and 200% zoom, checking that nothing scrolls sideways | **Passing.** |
 | `journey.spec.ts` | Register → profile → skills → CV → recommendations → skill gap → feedback, through a real browser | **Passing.** |
+| `ai-workspace.spec.ts` | Every AI screen in whichever state the deployment is in (provider configured or honest "not enabled" panel) | **Passing.** |
+| `security.spec.ts` | CSP and baseline security headers are served and the landing page hydrates without a CSP violation | **Passing.** |
+| `market.spec.ts` | Posting checks and cover-letter drafting, posting reporting, tracker analytics and stored cover-letter editing/download, employer registration with pending-review gate and admin-route denial, and the admin report/review queue (administrator test skipped without credentials) | **Passing.** |
 
 The suite found four real defects that no linter could have found. All four are
 fixed, and all four have a test that fails if they come back.
@@ -112,6 +115,29 @@ Two pages failed WCAG 1.4.10 (Reflow):
   `min-width: auto` is its min-content width and one wide card was enough to
   make the single column wider than the viewport. The grid items now carry
   `min-w-0`.
+
+#### 2e. The 2026 redesign re-audit
+
+The frontend was redesigned ("polished navy": new tokens in
+`frontend/app/globals.css`, a sidebar shell for signed-in screens, a new
+landing page). Every new text/background pair was contrast-checked by
+calculation (WCAG relative luminance) before being adopted — white on
+`--primary` 8.4:1, `--muted-foreground` on `--background` 5.4:1, dark-theme
+`--primary` as text 7.6:1 with navy text on it at 7.1:1 — and the axe run
+above re-measures them rendered. The redesign's own defects, all found by
+this suite and all fixed:
+
+* The landing page's score example wrapped `<dt>`/`<dd>` in an extra `<div>`,
+  which axe's `dlitem` rule rejects; the term and description are now direct
+  children of the `<dl>` item.
+* The amber match badge (`bg-amber-500/15 text-amber-700`) measured under
+  4.5:1 **on the tint** even though amber-700 passes on plain white; the
+  badge tier is now `amber-800` on the tint (6.3:1).
+* Job cards on the dashboard blew a one-column grid out to 392px at a 320px
+  viewport (the same `min-width: auto` trap as the skills page); the card is
+  `min-w-0` and the dashboard list is an explicit `grid-cols-1`.
+* The new header theme toggle crowded the public header past 320px when
+  signed in; the wordmark now collapses to its icon below 400px there.
 
 ### 3. Manual review, by hand
 

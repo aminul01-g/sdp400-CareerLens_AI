@@ -11,7 +11,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, DbSession, rate_limit
-from app.schemas.cv import ExtractedTextResponse, ResumeUploadRead, UploadResponse
+from app.schemas.cv import (
+    AtsReportRead,
+    CvApplyRequest,
+    CvApplyResult,
+    ExtractedTextResponse,
+    ResumeUploadRead,
+    UploadResponse,
+)
 from app.schemas.pagination import PageParamsDep, build_page
 from app.services import cv_service
 
@@ -40,8 +47,13 @@ async def upload_cv(
     """Extraction runs on upload; nothing is written to ``user_skill`` here.
 
     Detected skills are **staged** in ``resume_detected_skill``. They reach the
-    user's profile only through ``POST /api/skills/confirm``, which is what makes
-    "every skill in ``user_skill`` is user-confirmed" a checkable invariant.
+    user's profile only through confirmation (``POST /api/skills/confirm`` or
+    ``POST /api/cv/{id}/apply``), which is what makes "every skill in
+    ``user_skill`` is user-confirmed" a checkable invariant. Blank narrative
+    profile fields (headline, bio, location, links …) are filled from the
+    document automatically — they replace only empty values — while
+    education, certifications, projects and work history are returned as
+    proposals for the one-click import.
     """
     data = await file.read()
     return cv_service.upload_and_extract(
@@ -66,8 +78,40 @@ def list_uploads(params: PageParamsDep, db: DbSession, user: CurrentUser):
     responses={404: {"description": "Does not exist, or belongs to another user"}},
 )
 def get_upload(upload_id: int, db: DbSession, user: CurrentUser) -> ResumeUploadRead:
-    upload, staged = cv_service.get_upload(db, user, upload_id)
-    return cv_service._to_read(upload, staged)
+    return cv_service.get_upload_read(db, user, upload_id)
+
+
+@router.post(
+    "/{upload_id}/apply",
+    response_model=CvApplyResult,
+    summary="Import everything accepted from this CV into the profile",
+    responses={404: {"description": "Does not exist, or belongs to another user"}},
+)
+def apply_upload(
+    upload_id: int, payload: CvApplyRequest, db: DbSession, user: CurrentUser
+) -> CvApplyResult:
+    """Apply the confirmation screen's selections in one call.
+
+    Profile fields fill blanks (or overwrite, when asked), education /
+    certifications / projects are created skipping duplicates, the staged
+    work-history proposals are confirmed, and the accepted skills go through
+    the same upsert as ``POST /api/skills/confirm``. Idempotent: applying
+    twice changes nothing the second time.
+    """
+    return cv_service.apply_import(db, user, upload_id, payload)
+
+
+@router.get(
+    "/{upload_id}/ats-report",
+    response_model=AtsReportRead,
+    summary="ATS readability report for one upload's extracted text",
+    responses={404: {"description": "Does not exist, or belongs to another user"}},
+)
+def get_ats_report(upload_id: int, db: DbSession, user: CurrentUser) -> AtsReportRead:
+    """Deterministic checks over the stored text — contact details,
+    recognised sections, quantified results, filler, length, file type.
+    Re-derived on every call, so it cannot drift from the document."""
+    return cv_service.get_ats_report(db, user, upload_id)
 
 
 @router.get(

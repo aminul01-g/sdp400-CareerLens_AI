@@ -52,12 +52,23 @@ export default function RegisterPage() {
     password: "",
     confirmPassword: "",
     educationLevel: "",
+    accountType: "user" as "user" | "employer",
   });
   const [accepted, setAccepted] = React.useState(false);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
   const [showPassword, setShowPassword] = React.useState(false);
   const [isPending, setIsPending] = React.useState(false);
+
+  // The employer portal links here with ?type=employer so the visitor does not
+  // have to pick the account type manually. Read it after mount to keep the
+  // route statically prerenderable.
+  React.useEffect(() => {
+    const type = new URLSearchParams(window.location.search).get("type");
+    if (type === "employer") {
+      setValues((previous) => ({ ...previous, accountType: "employer" }));
+    }
+  }, []);
 
   function update<K extends keyof typeof values>(key: K, value: (typeof values)[K]) {
     setValues((previous) => ({ ...previous, [key]: value }));
@@ -83,13 +94,14 @@ export default function RegisterPage() {
         email: parsed.data.email,
         password: parsed.data.password,
         // The field the predecessor form collected and then discarded.
-        education_level: parsed.data.educationLevel || null,
+        education_level: parsed.data.accountType === "employer" ? null : parsed.data.educationLevel || null,
+        account_type: parsed.data.accountType,
       });
       // A full page load, for the same reason as the login form: the router's
       // prefetch cache holds redirects for the protected routes that were
       // prefetched while the visitor was signed out, and reusing one of those
       // after signing in bounces the user back to the login page.
-      window.location.assign("/dashboard");
+      window.location.assign(parsed.data.accountType === "employer" ? "/employer" : "/dashboard");
     } catch (error) {
       if (error instanceof ApiError && error.isValidation) {
         // Prefer the server's own field errors: it is the authority on validation.
@@ -110,14 +122,16 @@ export default function RegisterPage() {
 
   return (
     <div className="container mx-auto flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-2xl">
+      <Card className="w-full max-w-lg shadow-medium">
+        <CardHeader className="space-y-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <UserPlus className="h-5 w-5" aria-hidden="true" />
-            Create your account
-          </CardTitle>
+          </span>
+          <CardTitle className="text-2xl">Create your account</CardTitle>
           <CardDescription>
-            Build a profile, add your skills, and get a ranked list of AI/ML roles.
+            {values.accountType === "employer"
+              ? "Submit job postings for review and manage applicants to your organisation's roles."
+              : "Build a profile, add your skills, and get a ranked list of AI/ML roles."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -162,6 +176,26 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="account-type">Account type</Label>
+              <Select
+                value={values.accountType}
+                onValueChange={(value) => update("accountType", value as "user" | "employer")}
+              >
+                <SelectTrigger id="account-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="user">Job seeker — build my profile and find roles</SelectItem>
+                  <SelectItem value="employer">Employer — post jobs and manage applicants</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Employer accounts can submit postings for administrator review. They never grant admin access.
+              </p>
+            </div>
+
+            {values.accountType === "user" ? (
+            <div className="space-y-2">
               <Label htmlFor="education">Highest level of education</Label>
               <Select
                 value={values.educationLevel || undefined}
@@ -182,6 +216,7 @@ export default function RegisterPage() {
                 This helps us judge how far along your profile is. It is optional.
               </p>
             </div>
+            ) : null}
 
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>

@@ -45,6 +45,7 @@ export const registerSchema = z
     password: passwordSchema,
     confirmPassword: z.string().min(1, "Please confirm your password."),
     educationLevel: z.string().max(80).optional(),
+    accountType: z.enum(["user", "employer"]).default("user"),
     acceptTerms: z.literal(true, {
       errorMap: () => ({ message: "You must accept the terms to continue." }),
     }),
@@ -106,9 +107,14 @@ export const projectSchema = z
       .min(1, "Describe what you built.")
       .max(5000, "Description must be at most 5000 characters."),
     tech_stack: z.array(z.string().trim().min(1)).max(30, "At most 30 technologies.").optional(),
-    role: z.string().trim().max(120).optional(),
-    start_date: z.string().optional(),
-    end_date: z.string().optional(),
+    // Same null-vs-optional trap as the dates below: the form sends null
+    // for an untouched "Your role" input.
+    role: z.string().trim().max(120).optional().nullable(),
+    // The form sends null for an untouched date input (certificationSchema
+    // already allows this); without .nullable() an undated project could
+    // never be saved and failed with zod's "Expected string, received null".
+    start_date: z.string().optional().nullable(),
+    end_date: z.string().optional().nullable(),
     repo_url: optionalUrl,
     is_public: z.boolean().optional(),
   })
@@ -128,10 +134,10 @@ export const educationSchema = z
   .object({
     institution: z.string().trim().min(1, "Institution is required.").max(180),
     degree: z.string().trim().min(1, "Degree is required.").max(120),
-    field_of_study: z.string().trim().max(120).optional(),
+    field_of_study: z.string().trim().max(120).optional().nullable(),
     start_year: year.optional().nullable(),
     end_year: year.optional().nullable(),
-    grade: z.string().trim().max(40).optional(),
+    grade: z.string().trim().max(40).optional().nullable(),
   })
   .refine((values) => !values.start_year || !values.end_year || values.end_year >= values.start_year, {
     message: "The end year must not be before the start year.",

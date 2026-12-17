@@ -83,12 +83,8 @@ def _load_user_snapshot(db: Session, user: User) -> ProfileSnapshot:
     projects = db.scalars(
         select(Project).where(Project.user_id == user.id).order_by(Project.created_at.desc())
     ).all()
-    education = db.scalars(
-        select(EducationRecord).where(EducationRecord.user_id == user.id)
-    ).all()
-    certifications = db.scalars(
-        select(Certification).where(Certification.user_id == user.id)
-    ).all()
+    education = db.scalars(select(EducationRecord).where(EducationRecord.user_id == user.id)).all()
+    certifications = db.scalars(select(Certification).where(Certification.user_id == user.id)).all()
 
     # The experience signal. A declared figure wins; otherwise the work
     # history the user has confirmed is used. "None" and "0" are different
@@ -310,10 +306,7 @@ def generate(
         ),
         generated_at=run.created_at,
         total_candidates=len(scored),
-        results=[
-            _to_recommendation(score, settings, samples_by_role)
-            for score in scored[:limit]
-        ],
+        results=[_to_recommendation(score, settings, samples_by_role) for score in scored[:limit]],
     )
 
 
@@ -350,9 +343,7 @@ def _to_recommendation(score, settings, samples_by_role: dict[int, int]) -> Role
             )
             for m in score.missing
         ],
-        coverage_contribution=round(
-            settings.skill_coverage_weight * score.skill_coverage, 6
-        ),
+        coverage_contribution=round(settings.skill_coverage_weight * score.skill_coverage, 6),
         tfidf_contribution=round(settings.tfidf_weight * score.tfidf_similarity, 6),
         declared_coverage=round(score.declared_coverage, 6),
         signal_coverage=round(score.signal_coverage, 6),
@@ -390,8 +381,9 @@ def list_runs(db: Session, user: User, *, limit: int, offset: int) -> tuple[int,
 
 def _run_summary(db: Session, run: RecommendationRun) -> RunSummary:
     top = db.scalar(
-        select(RecommendationResult)
-        .where(RecommendationResult.run_id == run.id, RecommendationResult.rank == 1)
+        select(RecommendationResult).where(
+            RecommendationResult.run_id == run.id, RecommendationResult.rank == 1
+        )
     )
     return RunSummary(
         id=run.id,
@@ -427,7 +419,9 @@ def get_run(db: Session, user: User, run_id: int) -> RunDetail:
             .order_by(RecommendationResult.rank)
         ).all()
     )
-    skill_ids = {sid for r in results for sid in (r.matched_skill_ids or []) + (r.missing_skill_ids or [])}
+    skill_ids = {
+        sid for r in results for sid in (r.matched_skill_ids or []) + (r.missing_skill_ids or [])
+    }
     names = _skill_names(db, list(skill_ids))
     role_ids = [r.job_role_id for r in results]
     weights_by_skill = _role_weights(db, role_ids)
@@ -529,6 +523,64 @@ def _stored_to_recommendation(
     )
 
 
+def progress(db: Session, user: User, *, job_role_id: int | None = None) -> Any:
+    """One role's stored compatibility across the caller's runs, oldest first.
+
+    Reads persisted run rows only — never recomputes — so the trend is the
+    history actually shown on the recommendations screen. With no
+    ``job_role_id`` the series is each run's rank-1 role (which may change
+    between runs; the title travels with each point so that stays honest).
+    """
+    from app.schemas.recommendation import ProgressPoint, ProgressResponse
+
+    if job_role_id is not None and db.get(JobRole, job_role_id) is None:
+        raise NotFoundError("That job role does not exist.")
+
+    stmt = (
+        select(RecommendationResult, RecommendationRun.created_at)
+        .join(RecommendationRun, RecommendationRun.id == RecommendationResult.run_id)
+        .where(RecommendationRun.user_id == user.id)
+        .order_by(RecommendationRun.created_at.asc(), RecommendationRun.id.asc())
+    )
+    if job_role_id is not None:
+        stmt = stmt.where(RecommendationResult.job_role_id == job_role_id)
+    else:
+        stmt = stmt.where(RecommendationResult.rank == 1)
+
+    points: list[Any] = []
+    seen_runs: set[int] = set()
+    for result, created_at in db.execute(stmt).all():
+        key = result.run_id
+        if key in seen_runs:  # one point per run even if rows repeat
+            continue
+        seen_runs.add(key)
+        points.append(
+            ProgressPoint(
+                run_id=result.run_id,
+                created_at=created_at,
+                job_role_id=result.job_role_id,
+                job_role_title=result.job_role.title if result.job_role else "",
+                rank=result.rank,
+                compatibility_pct=round(float(result.compatibility_score) * 100, 1),
+            )
+        )
+
+    first_pct = points[0].compatibility_pct if points else None
+    latest_pct = points[-1].compatibility_pct if points else None
+    delta_pct = (
+        round(latest_pct - first_pct, 1)
+        if first_pct is not None and latest_pct is not None and len(points) >= 2
+        else None
+    )
+    return ProgressResponse(
+        job_role_id=job_role_id,
+        points=points,
+        first_pct=first_pct,
+        latest_pct=latest_pct,
+        delta_pct=delta_pct,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Skill gap
 # ---------------------------------------------------------------------------
@@ -543,8 +595,7 @@ def analyse_gap(db: Session, user: User, job_role_id: int) -> Any:
         raise NotFoundError("That job role does not exist.")
 
     requirements = {
-        requirement.skill_id: float(requirement.weight)
-        for requirement in role.skill_requirements
+        requirement.skill_id: float(requirement.weight) for requirement in role.skill_requirements
     }
     spec = RoleSpec(
         job_role_id=role.id,
@@ -563,9 +614,7 @@ def analyse_gap(db: Session, user: User, job_role_id: int) -> Any:
     # Confirmed skills only. An unconfirmed CV extraction can therefore neither
     # appear as matched nor suppress a genuine gap.
     rows = db.scalars(
-        select(UserSkill).where(
-            UserSkill.user_id == user.id, UserSkill.confirmed.is_(True)
-        )
+        select(UserSkill).where(UserSkill.user_id == user.id, UserSkill.confirmed.is_(True))
     ).all()
     user_skills = {row.skill_id: row.proficiency for row in rows}
 

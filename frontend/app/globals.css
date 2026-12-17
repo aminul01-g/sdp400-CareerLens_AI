@@ -2,147 +2,174 @@
 @tailwind components;
 @tailwind utilities;
 
-/* AI Career Guidance System Design System */
+/*
+ * CareerLens AI design system — "polished navy".
+ *
+ * One deep navy primary, neutral slate surfaces, and semantic colours that
+ * only appear when they mean something. The previous palette mixed a blue
+ * primary, a purple secondary and a teal accent, then inverted the primary
+ * to white in the dark theme, so the same button looked like three different
+ * products depending on the surface it sat on.
+ *
+ * Every text/background pair below was contrast-checked by calculation
+ * (WCAG 2.x relative luminance) before being written down, and the axe run
+ * in `frontend/e2e/a11y.spec.ts` re-measures them on rendered pages:
+ *
+ *   Light — white on --primary 8.4:1 · --primary on --background 8.0:1 ·
+ *           --muted-foreground on --background 5.4:1, on --card 5.7:1,
+ *           on --muted 5.0:1 · --foreground on --accent 14.8:1 ·
+ *           --destructive on --background 5.8:1 · --success on white 5.7:1
+ *   Dark  — --primary on --background 7.6:1 · navy text on --primary 7.1:1 ·
+ *           --muted-foreground on --background 8.7:1, on --muted 7.0:1 ·
+ *           --foreground on --accent 13.8:1 · --destructive on --background 6.0:1
+ *
+ * In the dark theme --primary is a light blue carrying navy text, for the
+ * same reason --destructive needed two tokens: a blue saturated enough to
+ * carry white text is unreadable as text on a near-black background, and a
+ * blue light enough to read on that background cannot carry white text.
+ */
 
 @layer base {
   :root {
-    /* Background Colors */
-    --background: 220 25% 97%;
-    --foreground: 220 15% 15%;
+    /* Surfaces */
+    --background: 222 20% 98%;
+    --foreground: 222 47% 11%;
 
-    /* Card Colors */
     --card: 0 0% 100%;
-    --card-foreground: 220 15% 15%;
+    --card-foreground: 222 47% 11%;
 
-    /* Popover Colors */
     --popover: 0 0% 100%;
-    --popover-foreground: 220 15% 15%;
+    --popover-foreground: 222 47% 11%;
 
-    /* Primary Brand Colors - Deep Blue */
-    --primary: 220 100% 30%;
+    /* Primary brand — deep navy */
+    --primary: 225 73% 41%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 220 100% 45%;
+    --primary-glow: 225 73% 47%;
 
-    /* Secondary Colors - Purple Accent */
-    --secondary: 270 60% 50%;
-    --secondary-foreground: 0 0% 100%;
+    /* Secondary — a quiet slate surface (badges, progress tracks) */
+    --secondary: 220 16% 90%;
+    --secondary-foreground: 222 47% 11%;
 
-    /* Muted Colors */
-    --muted: 220 20% 95%;
-    --muted-foreground: 220 15% 45%;
+    /* Muted text/backgrounds */
+    --muted: 220 16% 94%;
+    --muted-foreground: 220 12% 40%;
 
-    /* Accent Colors - Vibrant Teal */
-    --accent: 180 100% 40%;
-    --accent-foreground: 0 0% 100%;
+    /* Accent — the hover/selected surface. Foreground-coloured text on it. */
+    --accent: 220 16% 92%;
+    --accent-foreground: 222 47% 11%;
 
-    /* Success Colors - Green */
-    --success: 145 80% 45%;
+    /* Success / warning — dark enough in the light theme to carry white
+       text and to be read as text on white (5.7:1 and 5.3:1). */
+    --success: 158 64% 28%;
     --success-foreground: 0 0% 100%;
 
-    /* Warning Colors - Orange */
-    --warning: 30 100% 55%;
+    --warning: 32 90% 33%;
     --warning-foreground: 0 0% 100%;
 
-    /* Destructive Colors
-     *
-     * Two tokens, because one cannot do both jobs.
+    /* Destructive — two tokens, because one cannot do both jobs.
      *
      * `--destructive` is the colour destructive **text** is drawn in, and it
      * has to be readable on the page background and on a tinted background.
      * `--destructive-surface` is the colour destructive **surfaces** are
      * filled with, and it has to carry `--destructive-foreground` legibly.
-     *
-     * In the light theme the two are the same colour, because a red that is
-     * readable as text on white is also dark enough to carry white text. In
-     * the dark theme they cannot be: a red light enough to read on a near-black
-     * background cannot carry white text, and a red dark enough to carry white
-     * text is unreadable on a near-black background. So the dark theme uses a
-     * light red for text and a dark red for surfaces.
-     *
-     * The measured ratios are in `docs/accessibility-audit.md`; the axe run in
-     * `frontend/e2e/a11y.spec.ts` is what keeps them true.
-     */
+     * In the dark theme a red light enough to read on a near-black
+     * background cannot carry white text, so the two split apart there.
+     * See `docs/accessibility-audit.md`; the axe run keeps them true. */
     --destructive: 0 84% 42%;
     --destructive-surface: 0 84% 42%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Border and Input */
-    --border: 220 20% 88%;
-    --input: 220 20% 92%;
-    --ring: 220 100% 45%;
+    /* Borders, inputs, focus ring */
+    --border: 220 14% 87%;
+    --input: 220 14% 85%;
+    --ring: 225 73% 45%;
 
-    /* Design System Gradients */
+    /* Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow)));
-    --gradient-secondary: linear-gradient(135deg, hsl(var(--secondary)), hsl(var(--accent)));
-    --gradient-hero: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--secondary)));
+    --gradient-hero: linear-gradient(135deg, hsl(224 68% 24%), hsl(225 73% 41%));
     --gradient-card: linear-gradient(145deg, hsl(var(--card)), hsl(var(--muted)));
 
-    /* Shadows */
-    --shadow-soft: 0 4px 20px -2px hsl(var(--primary) / 0.1);
-    --shadow-medium: 0 8px 30px -4px hsl(var(--primary) / 0.15);
-    --shadow-strong: 0 20px 60px -8px hsl(var(--primary) / 0.25);
+    /* Shadows — soft, neutral, navy-tinted rather than coloured glows */
+    --shadow-soft: 0 1px 2px hsl(222 47% 11% / 0.05), 0 4px 16px -4px hsl(222 47% 11% / 0.08);
+    --shadow-medium: 0 2px 4px hsl(222 47% 11% / 0.06), 0 12px 32px -8px hsl(222 47% 11% / 0.14);
+    --shadow-strong: 0 24px 64px -16px hsl(222 47% 11% / 0.28);
     --shadow-glow: 0 0 40px hsl(var(--primary-glow) / 0.3);
 
-    /* Animations */
+    /* Motion */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     --transition-bounce: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
     --radius: 0.75rem;
 
-    --sidebar-background: 0 0% 98%;
-
-    --sidebar-foreground: 240 5.3% 26.1%;
-
-    --sidebar-primary: 240 5.9% 10%;
-
-    --sidebar-primary-foreground: 0 0% 98%;
-
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Sidebar */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 30% 20%;
+    --sidebar-primary: 225 73% 41%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 16% 92%;
+    --sidebar-accent-foreground: 222 47% 11%;
+    --sidebar-border: 220 14% 90%;
+    --sidebar-ring: 225 73% 45%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    /* Surfaces — the card is a step lighter than the page, so cards read
+       as surfaces instead of relying on their border alone. */
+    --background: 224 47% 7%;
+    --foreground: 220 20% 96%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 224 40% 11%;
+    --card-foreground: 220 20% 96%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 224 40% 13%;
+    --popover-foreground: 220 20% 96%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    /* Light blue carrying navy text (see the note at the top of this file) */
+    --primary: 213 94% 68%;
+    --primary-foreground: 222 47% 11%;
+    --primary-glow: 213 94% 74%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 224 28% 18%;
+    --secondary-foreground: 220 20% 96%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 224 25% 16%;
+    --muted-foreground: 220 15% 70%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 224 28% 17%;
+    --accent-foreground: 220 20% 96%;
+
+    --success: 152 55% 60%;
+    --success-foreground: 222 47% 11%;
+
+    --warning: 38 95% 60%;
+    --warning-foreground: 222 47% 11%;
 
     --destructive: 0 84% 66%;
     --destructive-surface: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --border: 224 25% 21%;
+    --input: 224 25% 23%;
+    --ring: 213 94% 68%;
+
+    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow)));
+    --gradient-hero: linear-gradient(135deg, hsl(224 68% 18%), hsl(225 73% 32%));
+    --gradient-card: linear-gradient(145deg, hsl(var(--card)), hsl(var(--muted)));
+
+    --shadow-soft: 0 1px 2px hsl(0 0% 0% / 0.3), 0 4px 16px -4px hsl(0 0% 0% / 0.4);
+    --shadow-medium: 0 2px 4px hsl(0 0% 0% / 0.35), 0 12px 32px -8px hsl(0 0% 0% / 0.5);
+    --shadow-strong: 0 24px 64px -16px hsl(0 0% 0% / 0.6);
+    --shadow-glow: 0 0 40px hsl(var(--primary-glow) / 0.25);
+
+    /* Sidebar */
+    --sidebar-background: 224 47% 9%;
+    --sidebar-foreground: 220 15% 85%;
+    --sidebar-primary: 213 94% 68%;
+    --sidebar-primary-foreground: 222 47% 11%;
+    --sidebar-accent: 224 28% 17%;
+    --sidebar-accent-foreground: 220 20% 96%;
+    --sidebar-border: 224 25% 19%;
+    --sidebar-ring: 213 94% 68%;
   }
 }
 
@@ -153,6 +180,12 @@
 
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.22);
   }
 
   /*

@@ -47,9 +47,10 @@ answers none of them either — and that second failure is the common one.
 | CV extraction with confirmation | PDF/DOCX → proposals → user accepts |
 | 20+ labelled evaluation profiles | 26 profiles, top-3 hit rate 1.000 |
 | Local demo fallback | `docker compose up` |
+| Market features beyond the proposal | Job board with applications, employer portal with review gate, posting trust checks and reports, tracker analytics, truth-bounded cover-letter studio |
 
-**Nine modules, 67 API operations, 20 screens.** Those are the numbers to say out
-loud; the table is for the handout.
+**161 API operations over 118 paths, 44 screens, 955 tests.** Those are the
+numbers to say out loud; the table is for the handout.
 
 ---
 
@@ -230,7 +231,8 @@ and we know exactly who should provide them."
 
 ## Slide 11 — Engineering (12:00)
 
-- **702 tests, 0 failures.** 92% statement coverage, plus 38 browser tests.
+- **955 backend tests, 0 failures.** 92% statement coverage, plus 56 Playwright
+  tests (54 pass, 2 administrator specs skipped without credentials).
 - **Security:** refuses to boot without a 32-character signing key; ownership
   violations return 404, not 403, so the API is not an enumeration oracle;
   mass assignment of `role` is impossible.

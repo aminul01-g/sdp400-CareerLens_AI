@@ -77,6 +77,14 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         "drafts and asks, and never decides.",
         [
             "/api/ai/status",
+            "/api/ai/providers",
+            "/api/ai/providers/presets",
+            "/api/ai/providers/test",
+            "/api/ai/providers/list-models",
+            "/api/ai/providers/{config_id}",
+            "/api/ai/providers/{config_id}/default",
+            "/api/ai/providers/{config_id}/test",
+            "/api/ai/providers/{config_id}/models",
             "/api/ai/mentor/ask",
             "/api/ai/roadmaps",
             "/api/ai/roadmaps/{roadmap_id}",
@@ -95,6 +103,29 @@ GROUPS: list[tuple[str, str, list[str]]] = [
         ["/api/jobs", "/api/jobs/families"],
     ),
     (
+        "Job postings",
+        "Published vacancies layered over the job-role knowledge base. Browsing "
+        "is public (signed-in visitors also get match scores, trust checks and "
+        "saved/applied flags); saving, applying, cover-letter drafting, reporting "
+        "and view-tracking require a bearer token. Unpublished postings are 404 "
+        "on the public routes.",
+        ["/api/postings"],
+    ),
+    (
+        "Job tracker and alerts",
+        "The member's application tracker: stages, follow-up dates, saved "
+        "searches and alert preferences, deterministic cover-letter editing and "
+        "pipeline analytics. Every row is scoped to its owner.",
+        ["/api/tracker"],
+    ),
+    (
+        "Employer portal",
+        "Requires the `employer` role. Employers submit postings for "
+        "administrator review, edit or close their own postings, and move "
+        "applicants through their hiring pipeline. Ownership checks return 404.",
+        ["/api/employer"],
+    ),
+    (
         "Dashboard",
         "Real aggregates computed from the database, never a hard-coded figure.",
         ["/api/dashboard/summary", "/api/dashboard/completeness"],
@@ -107,7 +138,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "Admin",
         "Requires the `admin` role. A normal user gets 403, not 404.",
-        ["/api/admin/overview", "/api/admin/users", "/api/admin/jobs", "/api/admin/taxonomy",
+        ["/api/admin/overview", "/api/admin/users", "/api/admin/jobs", "/api/admin/postings",
+         "/api/admin/posting-reports", "/api/admin/taxonomy",
          "/api/admin/evaluation", "/api/admin/feedback", "/api/admin/health",
          "/api/admin/audit"],
     ),

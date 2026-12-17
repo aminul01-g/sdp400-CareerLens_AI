@@ -51,7 +51,7 @@ from app.schemas.llm import (
     InterviewQuestionOutput,
     InterviewQuestionsOutput,
 )
-from app.services import ai_context_service, groq_service
+from app.services import ai_context_service, groq_service, llm_provider_service
 
 logger = logging.getLogger("app.services.interview")
 
@@ -119,7 +119,9 @@ def start(
     request: InterviewStartRequest,
 ) -> InterviewSessionRead:
     """Begin an interview and generate its opening questions."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     description = request.job_description.strip()
     if request.job_role_id is None and len(description) < 120:
         raise UnprocessableError(
@@ -157,6 +159,7 @@ def start(
     generated = groq_service.run_structured(
         messages,
         InterviewQuestionsOutput,
+        provider=provider,
         schema_name="interview_questions",
         reasoning_effort="medium",
         max_completion_tokens=4000,
@@ -277,7 +280,9 @@ def answer(
     request: InterviewAnswerRequest,
 ) -> InterviewExchangeRead:
     """Assess one answer and store the feedback."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     session = _load_session(db, user, session_id)
     text = request.answer.strip()
     if len(text) < MIN_ANSWER_CHARS:
@@ -301,6 +306,7 @@ def answer(
     feedback = groq_service.run_structured(
         messages,
         InterviewFeedbackOutput,
+        provider=provider,
         schema_name="interview_feedback",
         reasoning_effort="medium",
         max_completion_tokens=4000,
@@ -342,7 +348,9 @@ def _pick_exchange(session: InterviewSession, position: int | None) -> Interview
 
 def next_question(db: Session, user: User, session_id: int) -> InterviewQuestionRead:
     """A follow-up question, based on the previous answer."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     session = _load_session(db, user, session_id)
     answered = [item for item in session.exchanges if item.answer]
     if not answered:
@@ -361,6 +369,7 @@ def next_question(db: Session, user: User, session_id: int) -> InterviewQuestion
     follow_up = groq_service.run_structured(
         messages,
         InterviewQuestionOutput,
+        provider=provider,
         schema_name="interview_follow_up",
         reasoning_effort="low",
         max_completion_tokens=1500,

@@ -87,7 +87,8 @@ TITLE_WORDS: frozenset[str] = frozenset(
         "associate", "backend", "business", "cloud", "computer", "consultant",
         "contract", "coordinator", "customer", "data", "developer", "devops",
         "director", "engineer", "executive", "finance", "founder", "freelance",
-        "front", "graduate", "head", "human", "intern", "lead", "machine",
+        "front", "graduate", "head", "human", "intern", "intelligence", "lead",
+        "learning", "machine",
         "manager", "marketing", "mobile", "officer", "operations", "partner",
         "platform", "principal", "product", "programmer", "project", "qa",
         "quality", "remote", "research", "researcher", "resources", "sales",
@@ -108,6 +109,9 @@ class WorkHistoryEntry:
     employer: str
     start_date: date | None = None
     end_date: date | None = None
+    #: The job title stated in the block ("Senior Data Scientist"), when a
+    #: line in the block is made of title words. A proposal like the rest.
+    title: str | None = None
     #: The raw line or block the entry was read from, so the user can see
     #: what the system thinks it read.
     raw_text: str = ""
@@ -246,32 +250,48 @@ def _plausible_employer(text: str) -> str | None:
     return cleaned
 
 
-def _employer_near(lines: list[str], date_index: int, date_line: str) -> str | None:
-    """Find the employer for a block whose dates are on ``lines[date_index]``.
+def _employer_near(
+    lines: list[str], date_index: int, date_line: str
+) -> tuple[str | None, str | None]:
+    """Find ``(employer, title)`` for a block whose dates sit on one line.
 
     Two layouts are handled:
 
     * the employer is on the same line, before the dates —
-      ``Acme Analytics - Jan 2019 - Present``;
+      ``Acme Analytics - Jan 2019 - Present`` (with the title either after
+      the employer on that line or on the line below);
     * the employer is on a line above, with the job title in between —
       ``Acme Corp`` / ``Senior Data Scientist`` / ``Jan 2019 - Present``.
     """
-    # The text before the dates on the date line.
+    title: str | None = None
+
+    # The text before the dates on the date line. "Acme - Senior Data
+    # Scientist - Jan 2019" splits into employer and title; without the
+    # split the whole phrase could pass as one implausible employer.
     for pattern in (_MONTH_YEAR_RANGE, _YEAR_RANGE, _NUMERIC_RANGE, _MONTH_YEAR):
         found = pattern.search(date_line)
         if found is not None:
             before = date_line[: found.start()]
-            candidate = _plausible_employer(before)
-            if candidate is not None:
-                return candidate
+            parts = [part.strip() for part in _EMPLOYER_CUT.split(before) if part.strip()]
+            for position, part in enumerate(parts):
+                candidate = _plausible_employer(part)
+                if candidate is not None:
+                    if position == 0 and len(parts) > 1 and _looks_like_a_job_title(parts[1]):
+                        title = parts[1].strip(" \n\t,;:.()[]-–—")[:160] or None
+                    return candidate, title
             break
 
-    # Otherwise look up the block, skipping job titles on the way.
+    # Otherwise look up the block, skipping job titles on the way — and
+    # remembering the first title-shaped line, which is the role held.
     for index in range(date_index - 1, max(-1, date_index - 4), -1):
-        candidate = _plausible_employer(lines[index])
+        line = lines[index]
+        if title is None and _looks_like_a_job_title(line):
+            title = line.strip(" \n\t,;:.()[]-–—")[:160] or None
+            continue
+        candidate = _plausible_employer(line)
         if candidate is not None:
-            return candidate
-    return None
+            return candidate, title
+    return None, title
 
 
 def _blocks(text: str) -> list[str]:
@@ -349,15 +369,26 @@ def extract_work_history(text: str) -> list[WorkHistoryEntry]:
         if start is None and end is None:
             continue
 
-        employer = _employer_near(lines, date_index, date_line)
+        employer, title = _employer_near(lines, date_index, date_line)
         if employer is None:
             continue
+
+        # A title line elsewhere in the block (the line under the employer)
+        # when the employer/date line did not carry one.
+        if title is None:
+            for line in lines:
+                if employer in line or _has_date(line):
+                    continue
+                if _looks_like_a_job_title(line):
+                    title = line.strip(" \n\t,;:.()[]-–—")[:160] or None
+                    break
 
         entries.append(
             WorkHistoryEntry(
                 employer=employer,
                 start_date=start,
                 end_date=end,
+                title=title,
                 raw_text=block.strip(),
                 is_current=is_current,
             )

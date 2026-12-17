@@ -104,7 +104,8 @@ class Settings(BaseSettings):
     allowed_upload_extensions: str = ".pdf,.docx"
     allowed_upload_content_types: str = (
         "application/pdf,"
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
+        "application/wps-office.docx"
     )
 
     # ---- Recommendation engine ---------------------------------------
@@ -241,6 +242,15 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     llm_base_url: str = "https://api.openai.com/v1"
     llm_timeout_seconds: int = 20
+    # ---- User-supplied provider credentials ---------------------------
+    # Users may store their own provider API keys (LLM Settings in the UI).
+    # Those keys are encrypted at rest with AES-256-GCM; the encryption key is
+    # derived from ``LLM_ENCRYPTION_KEY`` when set, and from ``JWT_SECRET_KEY``
+    # otherwise (see app.core.credentials). A dedicated value is preferable in
+    # production because it can be rotated independently of the signing key --
+    # note that changing either value makes previously stored provider keys
+    # unreadable, and users must re-enter them.
+    llm_encryption_key: str = ""
 
     # ---- Seed admin account ------------------------------------------
     # Read ONLY by backend/scripts/seed_admin.py. The running application never
@@ -469,6 +479,20 @@ class Settings(BaseSettings):
     @property
     def provider_timeout_seconds(self) -> int:
         return self.groq_timeout_seconds or self.llm_timeout_seconds or 45
+
+    @property
+    def configured_provider_key(self) -> str:
+        """Which environment provider is in use: ``groq``, ``openai`` or ``custom``.
+
+        Derived here, alongside the other ``GROQ_*``/``LLM_*`` resolution, so
+        that no other module needs to read ``groq_api_key`` directly to tell
+        the two apart.
+        """
+        if self.groq_api_key.strip():
+            return "groq"
+        if self.llm_api_key.strip():
+            return "openai"
+        return "custom"
 
 
 @lru_cache(maxsize=1)

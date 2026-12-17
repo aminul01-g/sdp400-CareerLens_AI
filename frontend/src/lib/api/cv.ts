@@ -1,6 +1,8 @@
 import { API_BASE_URL, ApiError, TOKEN_KEY } from "./config";
 import { apiFetch } from "./client";
-import type { ResumeUpload, UploadResponse } from "./types";
+import type {
+  AtsReport, CvApplyPayload, CvApplyResult, ResumeUpload, UploadResponse,
+} from "./types";
 
 export const cvApi = {
   upload: (file: File, onProgress?: (fraction: number) => void) =>
@@ -42,6 +44,10 @@ export const cvApi = {
   list: (query?: { page?: number; page_size?: number }) =>
     apiFetch.get<{ total: number; page: number; page_size: number; items: ResumeUpload[] }>("/cv", query),
   get: (id: number) => apiFetch.get<ResumeUpload>(`/cv/${id}`),
+  /** Import everything accepted from one upload into the profile, in one call. */
+  apply: (id: number, payload: CvApplyPayload) =>
+    apiFetch.post<CvApplyResult>(`/cv/${id}/apply`, payload),
   text: (id: number) => apiFetch.get<{ text: string; text_length: number }>(`/cv/${id}/text`),
+  atsReport: (id: number) => apiFetch.get<AtsReport>(`/cv/${id}/ats-report`),
   remove: (id: number) => apiFetch.delete<void>(`/cv/${id}`),
 };

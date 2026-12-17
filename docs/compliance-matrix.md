@@ -1,10 +1,16 @@
 # Proposal Compliance Matrix
 
 Plan task **T168**. Every row of `PROJECT_IMPLEMENTATION_PLAN.md` §18, each mapped
-to a `file:line` or a test name.
+to a `file:line` or a test name. This matrix is kept as original-proposal
+traceability; CareerLens has since deliberately expanded beyond the proposal's
+exclusions into a market-facing product (job board, applications, employer
+portal, cover letters, posting moderation, tracker analytics — see
+[`market-gap-analysis.md`](market-gap-analysis.md)). §18.9 records the one
+exclusion that is now deliberately superseded rather than quietly erased.
 
-**A row is only ticked where the evidence exists.** Four rows are not met, and
-each says so and says why. A matrix that is 100% green is a matrix nobody checked.
+**A row is only ticked where the evidence exists.** Seven rows are not fully met
+(five implemented but unverified by the plan's means, two not done), and each
+says so and says why. A matrix that is 100% green is a matrix nobody checked.
 
 **One section has grown since this matrix was first written.** §18.3 and §18.5
 now carry two rows the proposal did not ask for — the full AI career assistant
@@ -16,12 +22,16 @@ first: the proposal excluded a RAG chatbot, the product now has a
 conversational assistant, and the exclusion is stated in terms precise enough
 to be checked rather than quietly reinterpreted.
 
+Status of the 87 rows below (including 8 rows marked beyond the proposal's
+scope):
+
 | | Count | |
 |---|---|---|
-| ✅ Met, evidence in this repository | 65 | |
-| ⚠️ Implemented, not verified by the means §18 asks for | 5 | responsive viewports, browser testing, deployed journey, the agile board, the AI/ML-specialisation wording |
+| ✅ Met, evidence in this repository | 77 | |
+| ⚠️ Implemented, not verified by the means §18 asks for | 5 | deployment unprovisioned, agile board, responsive viewports, HTTPS unverified, AI/ML-specialisation wording |
 | ⬜ Not done | 2 | Jupyter notebook, deployed URL |
-| 🚫 Correctly absent (out of scope, §18.9) | 3 | |
+| 🔄 Deliberately superseded by product scope (§18.9) | 1 | job board, applications and employer accounts now shipped |
+| 🚫 Correctly absent (out of scope, §18.9) | 2 | verified absent in §18.9 |
 
 Every factual claim below was checked by reading the file or running the test
 named. Where a plan task is cited, the citation is to the task in
@@ -34,11 +44,11 @@ named. Where a plan task is cited, the citation is to the task in
 
 | Proposal requirement | Implementation | Evidence | Status |
 |---|---|---|---|
-| React / **Next.js** | Next.js 16.3.7 App Router, 33 routes, three route groups | `frontend/package.json:3` (`"next": "^16.3.7"`), `frontend/app/**` | ✅ |
+| React / **Next.js** | Next.js 16.3.7 App Router, 40 pages, three route groups | `frontend/package.json:3` (`"next": "^16.3.7"`), `frontend/app/**` | ✅ |
 | **Tailwind CSS** | Unmodified `tailwind.config.ts` + `app/globals.css`; 25 shadcn components retained byte-identically | `frontend/tailwind.config.ts`, `frontend/src/components/ui/**` | ✅ |
 | TypeScript | Next.js TypeScript config; build clean | `frontend/tsconfig.json`; `npx tsc --noEmit` → 0 errors | ✅ |
 | Python 3 | Python 3.12 | `backend/.python-version` (`3.12`); `backend/requirements.txt:1-13` (why 3.12) | ✅ |
-| **FastAPI** | `app/main.py` factory, 20 `APIRouter`s, **96 operations over 68 paths** | `backend/app/main.py:create_app`; `backend/app/api/router.py`; count from `app.openapi()` | ✅ *(exceeds the plan's estimate of 61)* |
+| **FastAPI** | `app/main.py` factory, **162 operations over 119 paths** | `backend/app/main.py:create_app`; `backend/app/api/router.py` | ✅ *(exceeds the plan's estimate of 61)* |
 | **SQLAlchemy** | 2.0 `DeclarativeBase`, `Mapped[]`, `SessionLocal` | `backend/app/db/base.py`, `backend/app/db/session.py` | ✅ |
 | **Pydantic** | `schemas/` with separate Create/Update/Read per domain | `backend/app/schemas/{auth,profile,skill,project,education,job,recommendation,cv,dashboard}.py` | ✅ |
 | **JWT** authentication | PyJWT HS256, explicit `exp`, `sub`, `role` | `backend/app/core/security.py`; `test_auth.py::test_token_issued_now_is_valid_now` | ✅ |
@@ -49,15 +59,15 @@ named. Where a plan task is cited, the citation is to the task in
 | **spaCy** | `PhraseMatcher` over 1,016 normalised surface forms (250 canonical + aliases) | `backend/app/ml/extractor.py:113` (`taxonomy.all_patterns()`); `tests/test_extractor.py` (43) | ✅ |
 | pdfplumber / PyPDF | PDF branch of the loader | `backend/app/ml/text_loader.py`; `tests/test_extraction_pipeline.py` (25, includes a real PDF) | ✅ |
 | **python-docx** | DOCX branch of the loader | same, plus `sample_cv_ml_engineer.docx` parsed end to end | ✅ |
-| Optional LLM API | `app/ml/groq.py` — one client, one call site. The AI layer is flag-gated and answers `503 feature_disabled` when unconfigured | `backend/app/core/config.py` (`groq_enabled`, `groq_api_key`, `groq_model`); `tests/test_groq_service.py` (17); `tests/test_learning_path.py` (28) | ✅ *(built, off without a key)* |
+| Optional LLM API | `app/ml/groq.py` — one client, one call site. The AI layer is flag-gated and answers `503 feature_disabled` when unconfigured; users can also save their own provider, including keyless local servers | `backend/app/core/config.py` (`groq_enabled`, `groq_api_key`, `groq_model`); `backend/app/services/llm_provider_service.py`; `tests/test_groq_service.py` (31); `tests/test_learning_path.py` (29) | ✅ *(built, off without a configured provider)* |
 | Docker | Compose + multi-stage `backend/Dockerfile` | `backend/Dockerfile` (built and run; non-root, health-checked) | ✅ |
 | Git / GitHub | Repository initialised **and published**: `origin` → `github.com/aminul01-g/sdp400-CareerLens_AI.git`; `git ls-remote origin` resolves | `git remote -v`; `git log --oneline` | ✅ *(see §18.6 agile row for the board, which is the part still open)* |
 | Postman | OpenAPI UI at `/docs` covers the same need | `http://localhost:8000/docs` → 200 | ✅ *(substituted, as the plan permits)* |
 | Figma / draw.io | No Figma file; `docs/erd.md` is Mermaid, rendered from the live catalogue | `docs/erd.md:6` (` ```mermaid ` block) | ✅ *(substituted)* |
 | Jupyter Notebook | **Not produced.** The weight sweep was done as `evaluation/tuning.py` and is reproducible, tested and committed | `app/ml/evaluation/tuning.py`; `tests/test_evaluation.py::test_sweep_covers_the_planned_range_and_holds_the_default` | ⬜ *(see note below)* |
-| **pytest** | **865 tests, 0 failures** — against a floor of 60 | `backend/tests/` (50 files); `python -m pytest` | ✅ |
-| **Browser suite** | **47 Playwright tests, 0 failures** (46 pass; the administrator spec is skipped without credentials) — axe over every route in both themes, a keyboard walkthrough, a reflow check, the full journey and the AI workspace | `frontend/e2e/`; `npm run test:e2e` | ✅ |
-| Browser testing | CRUD matrix and journey verified **over HTTP against the running container**, not through a browser | `docs/deployment.md:§11`; container journey recorded in `IMPLEMENTATION_PROGRESS.md` | ⚠️ *(no real-browser pass)* |
+| **pytest** | **990 tests, 0 failures** — against a floor of 60 | `backend/tests/`; `python -m pytest` | ✅ |
+| **Browser suite** | **56 Playwright tests** — axe over every route in both themes, a keyboard walkthrough, a reflow check, the full journey, the AI workspace, market features and the served security headers | `frontend/e2e/`; `npm run test:e2e` | ✅ |
+| Browser testing | Playwright drives the real application against the running API: accessibility (axe), keyboard, reflow, journey, AI workspace, market features (posting checks, cover letters, reporting, analytics, employer registration), security headers and admin routes when credentials are supplied | `frontend/e2e/`; `docs/accessibility-audit.md` | ✅ *(local admin run requires `E2E_ADMIN_PASSWORD`)* |
 | **Vercel** (frontend) | `vercel.json` + `NEXT_PUBLIC_API_URL` template | `frontend/vercel.json`, `frontend/.env.example` | ✅ *(config complete; not deployed)* |
 | **Render / Railway** (backend + DB) | `render.yaml` + managed PostgreSQL blueprint | `backend/render.yaml` | ⚠️ *(config complete; not provisioned — T165)* |
 
@@ -80,7 +90,7 @@ required as a graded artefact, it is a small piece of work — but producing one
 | | **Logout** | `POST /api/auth/logout` | `backend/app/api/routes/auth.py`; in `docs/api.md` | ✅ |
 | | Password hashing | bcrypt via passlib, pinned against a version skew | `backend/requirements.txt:56-61`; `test_auth.py::test_register_hashes_password_with_bcrypt` | ✅ |
 | | JWT sessions | PyJWT with explicit `exp` | `backend/app/core/security.py`; `test_auth.py::test_token_issued_now_is_valid_now` | ✅ |
-| | User/Admin roles | `user_role` enum + `RequireAdmin` | `backend/app/models/user.py`; `test_crud.py::test_non_admin_cannot_write_jobs` | ✅ |
+| | User/Employer/Admin roles | `user_role` enum + `RequireAdmin` / `RequireEmployer` | `backend/app/models/user.py`, `backend/app/api/deps.py`; `test_crud.py::test_non_admin_cannot_write_jobs`, `test_market_features.py::test_employer_registration_is_self_service_and_never_admin`, `::test_employer_and_admin_role_gates` | ✅ |
 | | *DB ops: Create, Read* | covered | `test_crud.py::test_profile_crud`, `::test_skill_crud`, `::test_project_crud` | ✅ |
 | **User profile** | Create, view, edit, delete | `POST/GET/PATCH/DELETE /api/profile`; `/profile` screen | `test_crud.py::test_profile_crud`, `::test_profile_delete_removes_only_the_profile_row`, `::test_profile_update_distinguishes_absent_from_null` | ✅ |
 | | *DB ops: C, R, U, D* | §8.1 row 1 | `test_crud.py::test_profile_crud` asserts all four | ✅ |
@@ -92,7 +102,7 @@ required as a graded artefact, it is a small piece of work — but producing one
 | | *DB ops: C, R, U, D* | §8.1 rows 4–5 | both tests above | ✅ |
 | **Job management (Admin)** | C/R/U/D roles with required skills **and importance weights** | `/api/admin/jobs`, `/api/admin/jobs/{id}/skills`; `/admin/jobs` screen with a weight editor | `test_crud.py::test_job_role_crud`, `::test_replace_skills_is_atomic`, `::test_duplicate_job_title_returns_409` | ✅ |
 | | *DB ops: C, R, U, D* | §8.1 row 6 | `test_crud.py` admin role tests | ✅ |
-| **AI resume analysis** | Upload CV (PDF/DOCX) | `POST /api/cv/upload`; `/resume` screen | `tests/test_cv.py` (25); verified live against the container | ✅ |
+| **AI resume analysis** | Upload CV (PDF/DOCX) | `POST /api/cv/upload`; `/resume` screen | `tests/test_cv.py` (26); verified live against the container | ✅ |
 | | Extract text | `ml/text_loader.py` | `test_extraction_pipeline.py` — three real files, both formats | ✅ |
 | | Extract skills | `ml/extractor.py` | `test_extractor.py` (43); live upload proposed 17 skills | ✅ |
 | | Show detected skills for confirmation | `resume_detected_skill` staging + `POST /api/skills/confirm` + a per-item accept/decline UI | `test_crud.py::test_confirm_rejects_unknown_ids_per_item`, `::test_bulk_confirm_is_idempotent`; `frontend/app/(app)/resume/page.tsx:47-94`; `test_extraction_pipeline.py::test_detections_carry_no_proficiency` | ✅ |
@@ -119,11 +129,15 @@ required as a graded artefact, it is a small piece of work — but producing one
 | Initial weights ~60% / 40% | `skill_coverage_weight = 0.60`, `tfidf_weight = 0.40`, and they must sum to 1.0 | `config.py:99-100`; `test_config.py::test_weights_must_sum_to_one` | ✅ |
 | Weights tuned on the labelled sample profiles | sweep over 0.5–0.9 plus component-isolation probes at 0.0 and 1.0 | `app/ml/evaluation/tuning.py`; `docs/evaluation_report.md` *Weight sweep*; `test_evaluation.py` (27) | ✅ |
 | Gap = required − user skills, ranked by importance weight | tiered at 0.8 / 0.5 | `app/ml/gap_analysis.py`; `test_gap_analysis.py` | ✅ |
-| LLM turns the gap into a learning path, **core works without it** | `503 feature_disabled` when off; no key needed to boot; degrades to deterministic steps | `app/ml/learning_path.py`; `test_learning_path.py` (28) | ✅ |
-| **A full AI career assistant** — a conversational mentor, four- and six-week learning roadmaps with a portfolio project, a job-description analyser, a truthful CV advisor and a mock interview with a rubric | `app/ml/groq.py` (one provider client), `app/services/groq_service.py` (one service), `app/ml/prompts.py` (every prompt), `app/ml/learning_resources.py` (a verified resource registry) | `tests/test_groq_service.py` (17), `test_mentor_api.py` (12), `test_roadmap_api.py` (13), `test_job_analysis_api.py` (13), `test_cv_advisor_api.py` (10), `test_interview_api.py` (14), `test_ai_language.py` (13), `test_ai_trust_boundary.py` (15), `test_learning_resources.py` (12) | ✅ *(beyond the proposal's scope)* |
+| LLM turns the gap into a learning path, **core works without it** | `503 feature_disabled` when off; no key needed to boot; degrades to deterministic steps | `app/ml/learning_path.py`; `test_learning_path.py` (29) | ✅ |
+| **A full AI career assistant** — a conversational mentor, four- and six-week learning roadmaps with a portfolio project, a job-description analyser, a truthful CV advisor and a mock interview with a rubric | `app/ml/groq.py` (one provider client), `app/services/groq_service.py` (one service), `app/ml/prompts.py` (every prompt), `app/ml/learning_resources.py` (a verified resource registry) | `tests/test_groq_service.py` (31), `test_mentor_api.py` (12), `test_roadmap_api.py` (16), `test_job_analysis_api.py` (13), `test_cv_advisor_api.py` (10), `test_interview_api.py` (14), `test_ai_language.py` (13), `test_ai_trust_boundary.py` (15), `test_learning_resources.py` (12) | ✅ *(beyond the proposal's scope)* |
 | **Context signals** — recency, depth and level fit | `app/ml/signals.py`; folded into the coverage component, with the adjustments reported alongside the score | `test_signals.py` (29); `test_signals_api.py` (10) | ✅ *(beyond the proposal's scope)* |
 | **A community prior from use** | A bounded formula, not a fitted model; gated on a minimum sample size. Outcomes the user reports — applied, interviewed, offered — count for more than opinions, and are still self-reported | `app/services/feedback_service.py`; `test_feedback_loop.py` (14); `test_feedback_outcomes.py` (15) | ✅ *(beyond the proposal's scope)* |
 | **Section-aware CV extraction** | `app/ml/cv_sections.py`; a declared skill and a mentioned one are distinguishable | `test_cv_sections.py` (23) | ✅ *(beyond the proposal's scope)* |
+| **Closed loop: roadmap → skill → score delta** | A completed task records its stored gap slug at the learner's claimed proficiency (skill never caller-chosen, task must be complete); `GET /recommendations/progress` reads stored runs only | `app/services/roadmap_service.py::apply_task_skill`; `app/services/recommendation_service.py::progress`; `test_closed_loop.py` (6) | ✅ *(beyond the proposal's scope)* |
+| **ATS readability report** | Deterministic rules over extracted text (contact, sections, quantified results, filler, length, file type), per-category scores with evidence | `app/ml/ats_report.py`; `test_ats_report.py` (5) | ✅ *(beyond the proposal's scope)* |
+| **Personal job tracker, saved-search alerts, tailored resume pack** | Tracker snaps board postings or stands alone; publish-triggered + on-demand + cron-ready catch-up digest alerts, once per search; pack built from confirmed rows only, missing skills reported and excluded, stored on the tracker entry | `app/services/tracker_service.py`, `app/services/resume_pack_service.py`; `test_tracker.py` (10) | ✅ *(beyond the proposal's scope)* |
+| **Cover letter studio, posting trust checks, reporting/moderation, tracker analytics and employer portal** | Deterministic cover letter from confirmed rows stored/editable/downloadable; explicit per-posting `pass`/`warn`/`unknown` checks with no opaque score; candidate reports with human admin queue; stage funnel, explicit rates, overdue follow-ups and stale applications; employer registration, `pending_review` gate and applicant pipeline | `app/services/cover_letter_service.py`, `app/services/job_posting_service.py`, `app/services/tracker_service.py`; `tests/test_market_features.py` (12), `test_job_postings.py`, `test_tracker.py` | ✅ *(market scope, beyond the proposal)* |
 | Unsupervised similarity + rule-based weighting, **not a trained classifier**, stated openly | no classifier anywhere; disclosed in two documents | no `joblib`/`pickle`/`predict`/`fit` in `app/`; `docs/evaluation_report.md` *Design honesty*; `docs/report.md` §5 | ✅ |
 
 ---
@@ -162,7 +176,7 @@ required as a graded artefact, it is a small piece of work — but producing one
 | 50–100 job listings with required skills and weights | 100 roles | `data/job_roles.json`; verified in the database | ✅ |
 | Sample CVs and 20+ labelled profiles; **only consented or anonymised** | 3 **fully synthetic** CVs; 26 synthetic profiles. No real personal data anywhere | `app/ml/evaluation/sample_cvs/`; `test_extraction_pipeline.py::test_no_real_contact_details_in_the_fixtures` (asserts the reserved `.invalid`/`example.com` convention) | ✅ |
 | Agile, six two-week sprints, shared backlog | git history on a published remote; **no external project board** | 11 commits grouped by phase; `git log --oneline` | ⚠️ *(the board is the open half of T002 — the repository itself is published)* |
-| Database creation with PostgreSQL schema, migrations, seed data | 24 tables, 13 migrations, 4 seed scripts | `alembic/versions/000*.py`; migrations applied and seeds run inside the container | ✅ |
+| Database creation with PostgreSQL schema, migrations, seed data | 32 tables, 17 migrations, 5 seed scripts | `alembic/versions/000*.py`; migrations applied and seeds run inside the container | ✅ |
 
 **On the samples.** The proposal permits consented **or anonymised** samples. The
 three committed CVs are stronger than anonymised: they are generated by
@@ -183,7 +197,7 @@ argument for not migrating the data at all.
 |---|---|---|---|
 | Hashed passwords | bcrypt, cost-pinned | `test_auth.py::test_register_never_returns_password_hash`; `test_auth.py::test_register_hashes_password_with_bcrypt` | ✅ |
 | Token-based sessions | JWT HS256, explicit `exp` | `test_auth.py::test_token_issued_now_is_valid_now`, `::test_delete_me_cascades` | ✅ |
-| Role-based access | `RequireAdmin` dependency + `middleware.ts` | `test_crud.py::test_non_admin_cannot_write_jobs`, `::test_anonymous_cannot_reach_admin`; `test_cors.py::test_unlisted_origin_receives_no_allow_origin_header` | ✅ |
+| Role-based access | `RequireAdmin` dependency + `proxy.ts` | `test_crud.py::test_non_admin_cannot_write_jobs`, `::test_anonymous_cannot_reach_admin`; `test_cors.py::test_unlisted_origin_receives_no_allow_origin_header` | ✅ |
 | Input validation | Pydantic on every request model; zod on the client; server 422 merged into the client schemas | `backend/app/schemas/`; `tests/test_error_envelope.py` (24) | ✅ |
 | Responsive layout, desktop and mobile | Tailwind breakpoints; `use-mobile.tsx` at 768 px | `frontend/src/hooks/use-mobile.tsx:5`; `frontend/app/layout.tsx:32` | ⚠️ *(implemented; not verified at 375/768/1280 px by a real browser pass)* |
 | Ownership isolation (supporting §7.5 privacy) | every user-scoped query filters by owner; 404 not 403 | `test_ownership.py::test_cannot_read_another_users_project`, `::test_no_endpoint_accepts_a_user_id`, `::test_cascade_removes_the_whole_subtree` | ✅ |
@@ -212,35 +226,51 @@ Each claim must be **demonstrably true in the shipped product**.
 
 | Excluded item | Verification | Status |
 |---|---|---|
-| Applying to jobs, employer accounts, chat, payments, job-portal scraping | no routes, no tables, no UI | ✅ absent — `grep -riE "payment\|stripe\|chat\|employer\|apply" backend/app/api/routes/*.py` → no matches. The feedback loop records what a user *reports* about their own job search — "I applied", "I got an interview" — as a signal about a role. The application never applies anywhere: there is no route, no table and no outbound call that submits anything to an employer |
-| A RAG chatbot | no vector store, no retrieval endpoints | ✅ absent — `grep -riE "vector_store\|faiss\|pinecone\|chroma\|retriev" backend/app` → no matches. `faiss` and `vector-databases` appear only as *skill names in the taxonomy*, not as code. **Stated precisely, because a conversational assistant was added after this matrix was first written:** `/api/ai/mentor/ask` is a conversation, but it is not a RAG chatbot. It has no embedding index, no document corpus and no retrieval step; it reads the application's own relational data — confirmed skills, projects, the recommendation run, the skill-gap report — and puts that in the prompt. The machinery §18.4 excluded is still verifiably absent, and `tests/test_ai_trust_boundary.py` asserts it. What changed is that the assistant is *grounded in structured application data* rather than *grounded in nothing*, which is the opposite of the failure the exclusion was guarding against |
+| Applying to jobs, employer accounts, chat, payments, job-portal scraping | Job board, internal/external applications and employer accounts now exist; chat, payments and job-portal scraping remain absent | 🔄 **Deliberately superseded for job board/applications/employer accounts** — the product now ships a vacancy board, applications, an employer portal and posting moderation (migrations `0016_job_postings` and `0018_market_features`; `docs/job-postings.md`, `docs/market-gap-analysis.md`). CareerLens still never submits an application to an external site on the user's behalf: external apply opens the employer page in a new tab after an explicit confirmation, and internal apply only records an application in CareerLens. Chat, payments/billing (`stripe`, `payment` in routes) and scraping remain absent |
+| A RAG chatbot | no vector store, no retrieval endpoints | ✅ absent — no `vector_store`, `faiss`, `pinecone`, `chroma` or retrieval code exists in `backend/app` (those words appear only as skill names in taxonomy/evaluation data, not as code). **Stated precisely, because a conversational assistant was added after this matrix was first written:** `/api/ai/mentor/ask` is a conversation, but it is not a RAG chatbot. It has no embedding index, no document corpus and no retrieval step; it reads the application's own relational data — confirmed skills, projects, the recommendation run, the skill-gap report — and puts that in the prompt. The machinery §18.4 excluded is still verifiably absent, and `tests/test_ai_trust_boundary.py` asserts it. What changed is that the assistant is *grounded in structured application data* rather than *grounded in nothing*, which is the opposite of the failure the exclusion was guarding against |
 | A trained deep-learning ranking model | no classifier, no model file, no `predict` | ✅ absent — `grep -riE "joblib\|pickle\|\.predict\|sklearn.*fit\(" backend/app` → no matches; disclosed in `docs/report.md` §5. The AI layer does not change this: the model explains and sequences, and the engine still computes every score (`tests/test_ai_trust_boundary.py`) |
 
 ---
 
 ## Summary of what is not met
 
-Four items, all with the reason stated rather than left for a reader to find.
+Seven rows are not fully met, two out-of-scope exclusions remain verified
+absent, and one original exclusion has been deliberately superseded by the
+market-facing product scope. Each gap has the reason and what would close it.
+
+### Implemented, but not verified by the means §18 asks for (5 rows)
+
+| Row | Why | What would close it |
+|---|---|---|
+| **Render / Railway (backend + DB)** (§18.1) | Config complete (`render.yaml`, managed PostgreSQL blueprint), not provisioned — needs account access | T165 — provision the blueprint and verify the deployed API |
+| **HTTPS and hashed passwords** (§18.7) | Passwords are bcrypt-hashed and tested; HTTPS is terminated by Render/Vercel but unverified because nothing is deployed | T165 — deploy and verify TLS on the live endpoints |
+| **Agile board (T002)** (§18.6) | Git history is on a published remote; there is no external project board, which needs account ownership | T002 — create the board and backfill sprint state |
+| **Responsive layout, desktop and mobile** (§18.7) | Tailwind breakpoints are implemented and Playwright checks reflow at 320 CSS px and 200% zoom, but no browser pass at 375/768/1280 px has been recorded | Run a responsive viewport sweep (and T167's second-person phone/desktop journey) |
+| **"Specialised for AI/ML roles"** (§18.8) | 250 skills across 14 categories, 92 of 100 roles AI/ML; six non-technical families and 8 non-AI roles deliberately widen the product beyond the proposal's wording | Keep the documented widening, or narrow the claim/product if strict proposal wording is required |
+
+### Not done (2 rows)
 
 | Item | Why | What would close it |
 |---|---|---|
-| **Jupyter notebook** | The sweep was codified into `tuning.py` instead, which is reproducible and tested where a notebook would be neither | A graded artefact requirement; a small piece of work, but producing one *after* the fact would be a fiction |
-| **Deployed online** | Needs a Render account, a Vercel account and a managed database | T165 — account access. Everything needed is committed: `render.yaml`, `vercel.json`, the Dockerfile, `docs/deployment.md` |
-| **Agile board (T002)** | Needs a GitHub account and a project board | T002 — account ownership |
-| **Second-person journey on a phone and a desktop viewport (T167)** | Needs a person who did not build it, and a deployed URL | T167 — a teammate, plus T165 |
+| **Jupyter notebook** (§18.1) | The sweep was codified into `evaluation/tuning.py` instead, which is reproducible and tested where a notebook would be neither | A graded artefact requirement; a small piece of work, but producing one *after* the fact would be a fiction |
+| **Deployed online** (§18.5) | Needs a Render account, a Vercel account and a managed database; also blocks the second-person phone/desktop journey (T167) | T165 account access, then T167 — a teammate to walk the journey. Everything else is committed: `render.yaml`, `vercel.json`, the Dockerfile, `docs/deployment.md` |
 
-Three further rows are marked ⚠️ because the implementation is present but
-verified by a weaker means than §18 asks for:
+### Correctly absent (2 rows, §18.9)
 
-- **Responsive layout and CRUD/journey testing** were exercised over HTTP
-  against the running container, and the frontend is Tailwind-responsive by
-  construction, but no real-browser pass at 375/768/1280 px has been performed.
+Two excluded capabilities — a RAG chatbot and a trained deep-learning ranking model — remain verified absent; each row in §18.9 records the verification. The conversational mentor is grounded in structured application data, not a retrieval index, as explained there.
+
+### Deliberately superseded by product scope (1 row, §18.9)
+
+The original exclusion of applying to jobs, employer accounts, chat, payments and job-portal scraping has been **partly superseded**: the product now includes a job board, applications and an employer portal with review/moderation, because the goal changed from an academic proposal bounded by §4.4 to a product competing in the current job-search market. Chat, payments/billing and scraping remain absent, and CareerLens still never auto-submits an external application. The rationale and sourced competitor analysis are in [`market-gap-analysis.md`](market-gap-analysis.md).
+
+### Other limitations worth keeping visible
+
 - **Accessibility** is enforced statically — `eslint-plugin-jsx-a11y` fails the
   build — and the manual review is written down in
-  [`accessibility-audit.md`](accessibility-audit.md). A machine pass *has* been
-  made since: `axe-core` over every route in both colour schemes, a keyboard
-  walkthrough of the tab order, focus indicator, focus trap and focus return,
-  and a reflow check at 320 CSS pixels and at 200% zoom. There has been no
+  [`accessibility-audit.md`](accessibility-audit.md). The Playwright pass runs
+  `axe-core` over every route in both colour schemes (WCAG 2.2 A/AA), a
+  keyboard walkthrough (tab order, focus indicator, focus trap, focus return),
+  and a reflow check at 320 CSS pixels and 200% zoom. There has been no human
   screen-reader pass, so no WCAG conformance claim is made.
 - **Rate limiting** is shared across workers and replicas (the counters live in
   the database), and the **SMTP transport** is exercised end to end against a

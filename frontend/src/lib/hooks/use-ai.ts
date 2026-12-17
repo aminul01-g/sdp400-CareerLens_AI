@@ -15,6 +15,11 @@ import type {
   InterviewQuestion,
   InterviewSession,
   InterviewSessionSummary,
+  LlmModelListResult,
+  LlmProviderConfig,
+  LlmProviderInput,
+  LlmProviderPreset,
+  LlmProviderTestResult,
   MentorTurn,
   Page,
   Roadmap,
@@ -29,6 +34,9 @@ const aiKeys = {
   roadmap: (id: number) => ["ai", "roadmap", id] as const,
   interviews: ["ai", "interviews"] as const,
   interview: (id: number) => ["ai", "interview", id] as const,
+  providerPresets: ["ai", "provider-presets"] as const,
+  providers: ["ai", "providers"] as const,
+  provider: (id: number) => ["ai", "provider", id] as const,
 };
 
 /**
@@ -46,6 +54,98 @@ export function useAiStatus(): UseQueryResult<AiStatus> {
     retry: false,
   });
 }
+
+/**
+ * The user's saved LLM provider configurations, plus the preset catalogue
+ * the settings form is built from. Changing the default must also refresh
+ * the AI status, because that endpoint now resolves per user — otherwise
+ * every AI screen would keep showing the previous provider as available
+ * (or unavailable) until its cache expired.
+ */
+export function useLlmProviders(): UseQueryResult<LlmProviderConfig[]> {
+  return useQuery({
+    queryKey: aiKeys.providers,
+    queryFn: () => aiApi.providers.list(),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useLlmProviderPresets(): UseQueryResult<LlmProviderPreset[]> {
+  return useQuery({
+    queryKey: aiKeys.providerPresets,
+    queryFn: () => aiApi.providers.presets(),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+function useProviderMutation<TVariables, TData>(
+  mutationFn: (variables: TVariables) => Promise<TData>,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: aiKeys.providers });
+      void client.invalidateQueries({ queryKey: aiKeys.status });
+    },
+  });
+}
+
+export function useCreateLlmProvider() {
+  return useProviderMutation((body: LlmProviderInput) =>
+    aiApi.providers.create(body),
+  );
+}
+
+export function useUpdateLlmProvider() {
+  return useProviderMutation(
+    (args: { id: number; body: Partial<LlmProviderInput> }) =>
+      aiApi.providers.update(args.id, args.body),
+  );
+}
+
+export function useDeleteLlmProvider() {
+  return useProviderMutation((id: number) => aiApi.providers.remove(id));
+}
+
+export function useSetDefaultLlmProvider() {
+  return useProviderMutation((id: number) => aiApi.providers.setDefault(id));
+}
+
+/** Test a saved configuration; the outcome is recorded on it server-side. */
+export function useTestLlmProvider() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => aiApi.providers.testSaved(id),
+    onSuccess: (_data: LlmProviderTestResult, id: number) => {
+      void client.invalidateQueries({ queryKey: aiKeys.provider(id) });
+      void client.invalidateQueries({ queryKey: aiKeys.providers });
+    },
+  });
+}
+
+/** Test values that have not been saved yet. Nothing is persisted. */
+export function useTestLlmDraft() {
+  return useMutation({
+    mutationFn: (body: Omit<LlmProviderInput, "label" | "is_default">) =>
+      aiApi.providers.testDraft(body),
+  });
+}
+
+export function useDiscoverLlmModels() {
+  return useMutation({
+    mutationFn: (args:
+      | { savedId: number }
+      | { provider_key: string; base_url?: string | null; api_key?: string }) =>
+      "savedId" in args
+        ? aiApi.providers.savedModels(args.savedId)
+        : aiApi.providers.listModels(args),
+  });
+}
+
+export type { LlmModelListResult };
 
 /**
  * Ask the career mentor.
@@ -114,21 +214,36 @@ export function useUpdateRoadmapTask() {
       // Patch the cached plan in place so the progress bar moves immediately,
       // and refresh the list so the summary agrees with it.
       const key = aiKeys.roadmap(variables.roadmapId);
-      client.setQueryData<Roadmap>(key, (previous) =>
-        previous
-          ? {
-              ...previous,
-              tasks: previous.tasks.map((item) =>
-                item.task_key === task.task_key ? task : item,
-              ),
-              completed_tasks: previous.tasks.filter(
-                (item) =>
-                  item.task_key === task.task_key ? task.is_complete : item.is_complete,
-              ).length,
-            }
-          : previous,
-      );
+      client.setQueryData<Roadmap>(key, (previous) => {
+        if (!previous) return previous;
+        const tasks = previous.tasks.map((item) =>
+          item.task_key === task.task_key ? task : item,
+        );
+        const completed = tasks.filter((item) => item.is_complete).length;
+        return {
+          ...previous,
+          tasks,
+          completed_tasks: completed,
+          // progress_pct drives the bar; leaving it stale showed a half-full
+          // bar next to a 0/2 count (found in live testing).
+          progress_pct: tasks.length ? Math.round((completed / tasks.length) * 1000) / 10 : 0,
+        };
+      });
       void client.invalidateQueries({ queryKey: aiKeys.roadmaps });
+    },
+  });
+}
+
+/** Close the loop: completed task -> confirmed skill on the profile. */
+export function useApplyRoadmapSkillOutcome() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { roadmapId: number; taskKey: string; proficiency: number }) =>
+      aiApi.roadmaps.applySkillOutcome(body.roadmapId, body.taskKey, body.proficiency),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["skills"] });
+      void client.invalidateQueries({ queryKey: ["dashboard"] });
+      void client.invalidateQueries({ queryKey: ["recommendations"] });
     },
   });
 }

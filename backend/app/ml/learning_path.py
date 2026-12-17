@@ -90,7 +90,13 @@ def build_prompt(spec: RoleSpec, report: GapReport) -> str:
 
 
 def _call_provider(
-    prompt: str, *, api_key: str, model: str, base_url: str, timeout: int
+    prompt: str,
+    *,
+    api_key: str,
+    model: str,
+    base_url: str,
+    timeout: int,
+    requires_api_key: bool = True,
 ) -> str:
     """One provider call, through the shared client.
 
@@ -103,6 +109,7 @@ def _call_provider(
     return groq.complete(
         [{"role": "user", "content": prompt}],
         api_key=api_key,
+        requires_api_key=requires_api_key,
         model=model,
         base_url=base_url,
         timeout=timeout,
@@ -159,6 +166,7 @@ def build_learning_path(
     report: GapReport,
     *,
     api_key: str = "",
+    requires_api_key: bool = True,
     model: str = "gpt-4o-mini",
     base_url: str = "https://api.openai.com/v1",
     timeout: int = 20,
@@ -170,17 +178,21 @@ def build_learning_path(
     logged **server-side only** — provider error text never reaches the client,
     which is the fix for the legacy behaviour at ``guidance.py:59``.
 
-    With no API key the LLM branch is skipped entirely, so the core system never
-    depends on one.
+    With a required API key absent, or with nothing to learn, the LLM branch is
+    skipped entirely, so the core system never depends on a provider.
     """
     fallback = build_fallback_steps(report)
-    if not api_key or not fallback:
+    if (requires_api_key and not api_key) or not fallback:
         return fallback, "careerlens-rules"
 
     try:
         raw = _call_provider(
             build_prompt(spec, report),
-            api_key=api_key, model=model, base_url=base_url, timeout=timeout,
+            api_key=api_key,
+            model=model,
+            base_url=base_url,
+            timeout=timeout,
+            requires_api_key=requires_api_key,
         )
     except (groq.GroqError, KeyError, ValueError, OSError) as exc:
         logger.warning("LLM learning path unavailable; using the deterministic steps: %s", exc)

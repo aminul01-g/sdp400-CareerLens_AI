@@ -8,6 +8,7 @@ from app.api.deps import CurrentUser, DbSession, rate_limit
 from app.schemas.feedback import FeedbackActionRead, FeedbackActionRequest
 from app.schemas.pagination import PageParamsDep
 from app.schemas.recommendation import (
+    ProgressResponse,
     RecommendationRequest,
     RecommendationResponse,
     RunDetail,
@@ -69,6 +70,24 @@ def get_run(run_id: int, db: DbSession, user: CurrentUser) -> RunDetail:
     return recommendation_service.get_run(db, user, run_id)
 
 
+@router.get(
+    "/progress",
+    response_model=ProgressResponse,
+    summary="Compatibility trend for one role across the caller's runs",
+    responses={404: {"description": "No such job role"}},
+)
+def get_progress(
+    db: DbSession, user: CurrentUser, job_role_id: int | None = None
+) -> ProgressResponse:
+    """The closed-loop evidence, read from stored runs — never recomputed.
+
+    With ``job_role_id`` the series is that role's score in every run that
+    rated it; without it, each run's rank-1 score. The delta is latest
+    minus first, in percentage points.
+    """
+    return recommendation_service.progress(db, user, job_role_id=job_role_id)
+
+
 @router.post(
     "/runs/{run_id}/roles/{job_role_id}/feedback",
     response_model=FeedbackActionRead,
@@ -96,9 +115,7 @@ def record_feedback(
     10%, and only once a role has enough observations to be worth acting on.
     See ``app/services/feedback_service.py``.
     """
-    row = feedback_service.record_action(
-        db, user, run_id, job_role_id, payload.action
-    )
+    row = feedback_service.record_action(db, user, run_id, job_role_id, payload.action)
     return FeedbackActionRead(
         job_role_id=row.job_role_id,
         action=row.action,
@@ -110,8 +127,6 @@ def record_feedback(
     "/runs/{run_id}/feedback",
     summary="What the caller said about the roles in a run",
 )
-def list_feedback(
-    run_id: int, db: DbSession, user: CurrentUser
-) -> dict[int, str]:
+def list_feedback(run_id: int, db: DbSession, user: CurrentUser) -> dict[int, str]:
     """``job_role_id -> action`` for one of the caller's runs."""
     return feedback_service.list_user_actions(db, user, run_id)

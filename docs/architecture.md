@@ -25,7 +25,7 @@ know what they are defending against.
 ┌──────────────────────────────────────────────────────────────────┐
 │  Next.js 16 (App Router)                                        │
 │  Server components for the shell, client components for the     │
-│  interactive islands. Middleware guards the route tree.          │
+│  interactive islands. The proxy guards the route tree.          │
 └────────────────────────────┬─────────────────────────────────────┘
                              │  HTTPS, JSON, bearer token
                              │  CORS restricted to ALLOWED_ORIGINS
@@ -47,13 +47,13 @@ know what they are defending against.
              │ SQLAlchemy                       │ pure function calls
 ┌────────────▼─────────────┐        ┌───────────▼──────────────────┐
 │ PostgreSQL 16            │        │ data/skills_taxonomy.json    │
-│ 24 tables, pg_trgm       │        │ data/job_roles.json          │
+│ 32 tables, pg_trgm       │        │ data/job_roles.json          │
 └──────────────────────────┘        │ data/learning_resources.json  │
                                     └──────────────────────────────┘
 ```
 
-Roughly 22,000 lines of Python across 130 modules, 14,000 lines of TypeScript
-across 120 files, 831 tests in 46 files, and 47 browser tests in 7 files.
+Roughly 30,600 lines of Python across 135 modules, 24,400 lines of TypeScript
+across 153 files, 955 tests in 56 files, and 56 Playwright tests in 7 files.
 
 ---
 
@@ -233,6 +233,15 @@ different question than the one the user is looking at.
 
 `resume_detected_skill` is a separate table from `user_skill` for the reason above.
 
+The market layer (migration `0018_market_features`) extends this model without
+changing the engine: `job_posting.employer_id` and the `employer` role make
+postings attributable to self-service employer accounts; `posting_status` gains
+`pending_review` so submissions stay hidden until an administrator publishes
+them; `job_posting_report` stores one candidate report per reporter and posting
+with a human moderation disposition; and `job_tracker_entry.cover_letter` stores
+the editable truth-bounded draft next to the tailored resume pack. Trust checks
+are computed on read from posting fields — they are not a stored score.
+
 ---
 
 ## 7. Security
@@ -272,17 +281,30 @@ a boot-time check looks for near-misses and names the variable that was meant.
 
 ## 8. Frontend
 
-Next.js 16 App Router. Twenty-seven routes, all rendering, no mock data anywhere.
+Next.js 16 App Router. Forty-four `page.tsx` screens across three route groups,
+all rendering, no mock data anywhere. Candidate screens include posting trust
+checks and reporting, tracker analytics and the cover-letter studio; employer
+accounts see `/employer/*` and administrators see the pending-review and report
+moderation queues.
 
 **Route groups mirror the authorisation model.** `(public)`, `(app)` and
 `(admin)` are filesystem groups, so `/dashboard` and `/admin/jobs` share a URL
 shape while having different layouts, different guards and different data rules.
 
-**The session is mirrored into a cookie.** The Edge middleware that guards routes
-cannot reach localStorage, so the token is also written to a cookie the middleware
-can read. Middleware only checks *presence*; the server layout revalidates against
-the API. Middleware is a fast rejection, not the security boundary — a client
+**Route guards use the Next.js 16 proxy convention.** `src/proxy.ts` replaces
+the deprecated `middleware.ts`. The token is in `localStorage`, which a
+server-side proxy cannot read, so it is also written to a cookie the proxy can
+read. The proxy only checks *presence*; the server layout revalidates against
+the API. The proxy is a fast rejection, not the security boundary — a client
 that forges the cookie still gets 401 from the layout's server-side check.
+
+**Security headers are explicit.** `next.config.ts` serves a Content Security
+Policy plus `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+`Permissions-Policy` and (in production) `Strict-Transport-Security` on every
+route. The CSP names the configured API origin in `connect-src`; it keeps
+`'unsafe-inline'` for scripts because the public routes are statically rendered
+and a nonce would require making every route dynamic. It limits resource
+origins but is not a substitute for moving the session out of `localStorage`.
 
 **Data fetching is typed at the boundary.** `src/lib/api/` holds one module per
 domain, each with a hand-mirrored TypeScript type per Pydantic model. They are
@@ -293,6 +315,14 @@ zod schemas — the server stays the authority.
 
 **Destructive actions confirm.** Delete dialogs on every entity, because a
 profile is the only copy of someone's career history.
+
+**Cover letters are deterministic and truth-bounded.** `cover_letter_service.py`
+composes a draft only from confirmed profile rows plus the posting's title and
+company. It makes no model call and cannot invent an employer, metric or
+credential; the stored draft is editable and downloads as Markdown or DOCX.
+Posting checks are likewise deterministic, per-field `pass` / `warn` / `not
+stated` results with no aggregate score, and reporting flags a posting for human
+review rather than auto-removing it.
 
 ---
 
@@ -334,7 +364,10 @@ roles takes **4.8 ms**, and a `POST /api/recommendations` request returns in
 **47 ms** warm. The first request after a restart takes about **2.5 s**, which is
 the spaCy model loading — hence the model's wheel being baked into the image
 rather than fetched at boot. A queue would be the right answer at a hundred times
-these numbers, and is pure cost now.
+these numbers, and is pure cost now. The one periodic task — retrying saved-search
+alert deliveries the publish hook missed — is a cron-ready command
+(`python -m scripts.dispatch_alerts`) rather than an in-process timer, so
+scheduling stays a deployment decision.
 
 **No Redis.** Nothing here needs a cache that a query index cannot serve.
 
@@ -356,7 +389,14 @@ document corpus and no retrieval step, and
 ## 11. The AI layer
 
 The AI layer is a set of five features on top of the engine. It is the only
-part of the system that reaches the network, and it is off without a key.
+part of the system that reaches the network, and it is off until a provider is
+configured — either deployment-wide via `GROQ_API_KEY` or per user in LLM
+settings (hosted OpenAI-compatible endpoints or keyless local servers).
+Provider URLs are validated at save time and re-resolved at request time;
+redirects are refused. `python -m scripts.check_live_provider` is the repeatable
+live smoke check against a real OpenAI-compatible server (default: a keyless
+local Ollama endpoint); the automated suite keeps its transport stubbed so it
+stays deterministic and provider-free.
 
 ```
 app/ml/groq.py            the ONLY place that opens a connection

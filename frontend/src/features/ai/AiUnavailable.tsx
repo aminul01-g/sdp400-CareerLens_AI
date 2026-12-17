@@ -38,12 +38,17 @@ export function AiUnavailable({ feature, className }: AiUnavailableProps) {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          The AI layer needs an API key for the model provider. An administrator
-          can set <code className="font-mono text-xs">GROQ_API_KEY</code> in the
-          deployment environment to turn it on. No other change is needed, and
-          the application is designed to work without it.
+          The AI layer needs a model provider. You can bring your own key — Groq,
+          OpenAI, OpenRouter, a local Ollama server, or any OpenAI-compatible
+          endpoint — in LLM settings, and it will be just for your account. Or an
+          administrator can set <code className="font-mono text-xs">GROQ_API_KEY</code>{" "}
+          in the deployment environment. Either way, the application is designed
+          to work without it.
         </p>
         <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/settings">Add your own provider</Link>
+          </Button>
           <Button size="sm" variant="outline" asChild>
             <Link href="/recommendations">Get recommendations</Link>
           </Button>

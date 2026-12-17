@@ -89,7 +89,7 @@ def test_every_matrix_row_carries_a_status(matrix: str) -> None:
             row,
         )
     ]
-    undecided = [row for row in candidates if not re.search(r"(✅|⚠️|⬜|🚫)", row)]
+    undecided = [row for row in candidates if not re.search(r"(✅|⚠️|⬜|🔄|🚫)", row)]
     assert not undecided, (
         f"{len(undecided)} requirement rows carry no status, e.g. {undecided[:2]}"
     )

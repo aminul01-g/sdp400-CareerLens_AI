@@ -77,10 +77,10 @@ TARGET_TOP3_HIT_RATE = 0.75
 #: Fixed so two runs of the committed report are byte-identical.
 GENERATED_AT = "2026-09-30"
 
-#: Recorded from `pytest --cov=app` on 2026-09-30 and asserted by
+#: Recorded from `pytest --cov=app` on 2026-12-16 and asserted by
 #: tests/test_evaluation.py::test_reported_figures_are_not_drifted, so the report
 #: cannot quietly go stale against the suite.
-TEST_SUITE_SIZE = 656
+TEST_SUITE_SIZE = 955
 TEST_COVERAGE_PCT = 92
 HARNESS_COVERAGE_PCT = 95
 LEARNING_PATH_COVERAGE_PCT = 93
@@ -989,8 +989,10 @@ def render_markdown(
         "coverage of `app/`. The evaluation harness is at "
         f"{HARNESS_COVERAGE_PCT}% and the optional learning-path module at "
         f"{LEARNING_PATH_COVERAGE_PCT}%, the latter being lower only because the "
-        "provider-success path is exercised with a stubbed transport rather than a live "
-        "API call. Coverage says the code runs; it says nothing about whether the role "
+        "automated suite exercises the provider-success path with a stubbed transport "
+        "rather than a live API call (a separate opt-in smoke check, "
+        "`python -m scripts.check_live_provider`, runs against a real local server). "
+        "Coverage says the code runs; it says nothing about whether the role "
         "definitions are right, which is the limitation above."
     )
     add("")

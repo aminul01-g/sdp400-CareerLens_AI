@@ -120,6 +120,33 @@ class RunDetail(BaseModel):
     results: list[RoleRecommendation]
 
 
+class ProgressPoint(BaseModel):
+    """One stored run's score for one role. History, never recomputed."""
+
+    run_id: int
+    created_at: datetime
+    job_role_id: int
+    job_role_title: str = ""
+    rank: int
+    compatibility_pct: float
+
+
+class ProgressResponse(BaseModel):
+    """A role's compatibility across the caller's runs, oldest first.
+
+    This is the closed-loop evidence: complete roadmap tasks, confirm the
+    skill, re-run, and the delta between the first and latest point is the
+    measured effect. ``delta_pct`` is latest minus first, in percentage
+    points, or null with fewer than two points.
+    """
+
+    job_role_id: int | None = None
+    points: list[ProgressPoint] = Field(default_factory=list)
+    first_pct: float | None = None
+    latest_pct: float | None = None
+    delta_pct: float | None = None
+
+
 class LearningPathStep(BaseModel):
     order: int
     skill_id: int

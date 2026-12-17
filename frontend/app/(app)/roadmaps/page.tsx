@@ -13,6 +13,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { CalendarClock, Loader2, Plus, Route } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -35,13 +36,21 @@ import { errorMessage } from "@/lib/api/client";
 import { useAiStatus, useGenerateRoadmap, useRoadmaps } from "@/lib/hooks/use-ai";
 import { useJobRoles } from "@/lib/hooks/use-jobs";
 
-export default function RoadmapsPage() {
+function RoadmapsContent() {
   const status = useAiStatus();
   const roadmaps = useRoadmaps();
   const roles = useJobRoles();
   const generate = useGenerateRoadmap();
 
   const [roleId, setRoleId] = React.useState<number | null>(null);
+
+  // Deep link: ?role=<id> from a posting's Apply Pack preselects the role.
+  const searchParams = useSearchParams();
+  React.useEffect(() => {
+    const fromQuery = Number(searchParams.get("role"));
+    if (Number.isFinite(fromQuery) && fromQuery > 0) setRoleId(fromQuery);
+  }, [searchParams]);
+
   const [weeks, setWeeks] = React.useState<4 | 6>(4);
   const [language, setLanguage] = React.useState<"en" | "bn">("en");
   const preferred = usePreferredLanguage();
@@ -97,10 +106,12 @@ export default function RoadmapsPage() {
 
       <AiToolsNav />
 
+      {/* Generation needs a provider; reading saved plans does not. The list
+          below stays visible either way — a plan saved earlier must not
+          become unreachable because a key was removed. */}
       {!enabled ? (
         <AiUnavailable feature="generate a learning plan" />
       ) : (
-        <>
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -185,8 +196,9 @@ export default function RoadmapsPage() {
               </Button>
             </CardContent>
           </Card>
+      )}
 
-          {roadmaps.isPending ? (
+      {roadmaps.isPending ? (
             <LoadingPage label="Loading your saved plans" />
           ) : roadmaps.isError ? (
             <ErrorState
@@ -197,7 +209,9 @@ export default function RoadmapsPage() {
             <EmptyState
               icon={<Route className="h-8 w-8" aria-hidden="true" />}
               title="No learning plans yet"
-              description="Pick a role above and generate a plan. It is saved, so you can mark tasks complete and come back to it later."
+              description={enabled
+                ? "Pick a role above and generate a plan. It is saved, so you can mark tasks complete and come back to it later."
+                : "No saved plans yet. Plan generation needs an AI provider — connect one in LLM settings — but saved plans remain readable here either way."}
             />
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2">
@@ -213,7 +227,8 @@ export default function RoadmapsPage() {
                           {plan.title}
                         </Link>
                       </CardTitle>
-                      <CardDescription className="flex flex-wrap items-center gap-2">
+                      {/* A div, not CardDescription (which renders a p): Badge is a div. */}
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                         <Badge variant="secondary">{plan.duration_weeks} weeks</Badge>
                         <span className="inline-flex items-center gap-1 text-xs">
                           <CalendarClock
@@ -222,7 +237,7 @@ export default function RoadmapsPage() {
                           />
                           {new Date(plan.created_at).toLocaleDateString()}
                         </span>
-                      </CardDescription>
+                      </div>
                     </CardHeader>
                     <CardContent className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
@@ -238,8 +253,16 @@ export default function RoadmapsPage() {
               ))}
             </ul>
           )}
-        </>
-      )}
     </div>
+  );
+}
+
+
+/** `useSearchParams` (for the `?role=` deep link) requires a Suspense boundary. */
+export default function RoadmapsPage() {
+  return (
+    <React.Suspense fallback={<LoadingPage label="Loading learning roadmaps" />}>
+      <RoadmapsContent />
+    </React.Suspense>
   );
 }

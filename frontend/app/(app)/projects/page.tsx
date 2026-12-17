@@ -276,7 +276,8 @@ export default function ProjectsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="startDate">Start date</Label>
-                <Input id="startDate" type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
+                <Input id="startDate" type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} aria-invalid={Boolean(fieldErrors.start_date)} />
+                {fieldErrors.start_date ? <p className="text-sm text-destructive">{fieldErrors.start_date}</p> : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="endDate">End date</Label>
@@ -293,6 +294,14 @@ export default function ProjectsPage() {
               />
               <Label htmlFor="isPublic" className="font-normal">Visible on my profile</Label>
             </div>
+
+            {/* A save failure must be visible where the user is looking — the
+                page-level notice sits behind this modal and reads as silence. */}
+            {notice ? (
+              <Alert variant="destructive" role="alert">
+                <AlertDescription>{notice}</AlertDescription>
+              </Alert>
+            ) : null}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

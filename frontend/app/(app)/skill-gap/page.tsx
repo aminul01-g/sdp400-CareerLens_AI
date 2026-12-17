@@ -175,8 +175,8 @@ function GapReportView({ roleId }: { roleId: number }) {
               <Badge className={TIER_STYLE.desirable.className}>{data.tiers.desirable} desirable</Badge>
             ) : null}
           </div>
-          {data.learning_path_available ? (
-            <LearningPathCard roleId={data.job_role.job_role_id} />
+          {data.learning_path_available && data.missing.length > 0 ? (
+            <LearningPathCard key={data.job_role.job_role_id} roleId={data.job_role.job_role_id} />
           ) : null}
         </CardContent>
       </Card>
@@ -308,7 +308,7 @@ function LearningPathCard({ roleId }: { roleId: number }) {
             The learning-path feature is disabled on this deployment, so no learning path is
             available. Everything above is unaffected.
           </p>
-        ) : steps ? (
+        ) : steps && steps.length > 0 ? (
           <ol className="space-y-2">
             {steps.map((step) => (
               <li key={step.skill_id} className="flex gap-3 text-sm">
@@ -325,6 +325,10 @@ function LearningPathCard({ roleId }: { roleId: number }) {
               </li>
             ))}
           </ol>
+        ) : steps ? (
+          <p className="text-sm text-muted-foreground">
+            There is nothing to learn next — you already cover every required skill for this role.
+          </p>
         ) : (
           <>
             <Button size="sm" variant="outline" onClick={() => void request()} disabled={state === "loading"}>

@@ -47,17 +47,20 @@ though `JWT_SECRET_KEY` genuinely is, and must be generated per environment.
                             │  Render private network
                             ▼
                  ┌──────────────────────┐
-                 │  Render Postgres 16  │  24 tables + alembic_version
+                 │  Render Postgres 16  │  32 tables + alembic_version
                  └──────────────────────┘
 
   Optional, off by default and off the critical path:
-  Groq ──(only when GROQ_API_KEY is set)──▶ the AI career assistant
+  hosted or local provider ◀── deployment GROQ_API_KEY or a user's saved provider
+        └──────────────────▶ the AI career assistant
 ```
 
 The AI career assistant is the only outbound call the application makes, and it
-is off without a key: every route in it answers `503 feature_disabled` and the
-core product never reaches it. The core product still trains no model and
-loads none at inference time — see
+is off until a provider is configured: either the deployment's environment
+provider or a provider saved by the authenticated user in LLM settings. When no
+provider is configured for a request, every AI generation route answers
+`503 feature_disabled` and the core product never reaches it. The core product
+still trains no model and loads none at inference time — see
 [`evaluation_report.md`](evaluation_report.md).
 
 ---
@@ -93,7 +96,7 @@ valid session for any account.
 |---|---|---|
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | 7 days is `10080`. |
 | `DEBUG` | `false` | Must be `false` in production. |
-| `GROQ_API_KEY` | — | **Optional.** Set it to turn the AI career assistant on. Without it, every AI route answers `503 feature_disabled` and nothing else changes. |
+| `GROQ_API_KEY` | — | **Optional.** Set it to make a deployment-wide AI provider available. Without it, AI routes work only for users who saved their own provider in LLM settings; otherwise they answer `503 feature_disabled` and nothing else changes. |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | A Groq model with strict-mode structured-output support. `openai/gpt-oss-20b` is the cheaper, faster alternative. |
 | `GROQ_ENABLED` | `true` | Set `false` to switch the AI layer off on a deployment that has a key. |
 | `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | |
@@ -121,8 +124,8 @@ valid session for any account.
 | `FEEDBACK_PRIOR_MIN_SAMPLES` | `5` | How many observations a role needs before its prior is used at all. |
 | `LOG_LEVEL` | `INFO` | |
 | `LOG_JSON` | `false` | `true` for machine-readable logs. |
-| `ADMIN_EMAIL` | — | Read by `scripts/seed_admin.py`, not the API. |
-| `ADMIN_PASSWORD` | — | As above. Generate; do not hand-write. |
+| `ADMIN_EMAIL` | — | Read by `scripts/seed_admin.py`, not the API. `sync: false`, so set it in the dashboard — Render does not populate it. It is the administrator's sign-in address. |
+| `ADMIN_PASSWORD` | — | As above. Generate; do not hand-write. It is the administrator's sign-in password, so keep a copy of it: `generateValue: true` shows the value only once, at the moment the blueprint is applied. |
 
 ### A typo will not fail the boot — it will be ignored
 
@@ -209,11 +212,41 @@ docker run --rm <image> alembic upgrade head
 
 `seed_taxonomy.py` and `seed_job_roles.py` are idempotent, so running them on
 every boot is safe and self-healing: add a skill to `data/skills_taxonomy.json`,
-redeploy, and the new skill is there. `seed_admin.py` is idempotent by email
-and runs in the boot command; a deployment with no admin configured logs a
-warning and carries on rather than failing to boot. `seed_guest_demo.py` is
-idempotent the same way and also runs at boot, because the demo is only useful
-if a wiped demo profile comes back on the next cold start.
+redeploy, and the new skill is there.
+
+`seed_admin.py` is in the boot command too, and is idempotent by email: it creates
+the administrator when the address is new, and otherwise rewrites that account's
+password and role from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Because those variables are
+read on every boot, the administrator's password does not change between deploys — but
+a demotion made in the admin UI is undone by the next deploy. When the two variables
+are absent the script logs a warning and returns success, so a deployment that does
+not want an administrator still boots.
+
+`seed_guest_demo.py` is idempotent the same way and also runs at boot, because
+the demo is only useful if a wiped demo profile comes back on the next cold
+start.
+
+Note that `render.yaml` only reaches a service when the blueprint is applied. A
+service created before a change to the blueprint keeps the start command it was
+created with, so if the boot order is updated here, the live service has to be
+updated to match — either from the blueprint page in the dashboard, or with
+`render services update <service> --start-command "..."`. Otherwise the new seed
+step never runs, and no administrator exists even though the variables are set.
+
+### Scheduled alert catch-up
+
+Normal saved-search alerts fire when a posting is published, so no scheduler is
+required for them. To retry deliveries the publish hook missed, run the
+catch-up command from a Render Cron Job (same `DATABASE_URL` and environment as
+the API), a system cron entry, or a platform scheduler:
+
+```bash
+python -m scripts.dispatch_alerts --dry-run   # preview: no mail, no watermark changes
+python -m scripts.dispatch_alerts             # send one digest per search, advance watermarks
+```
+
+The sweep is idempotent and only advances a search's `last_notified_at` when
+the transport reported success.
 
 ### Why `-m scripts.seed_taxonomy` and not `scripts/seed_taxonomy.py`
 
@@ -240,9 +273,11 @@ npx vercel --prod --scope <your-team-or-account>
 the local link if `.vercel/project.json` is missing or stale.
 
 **From Git.** Import the repository into Vercel instead. Root directory:
-`frontend`. Framework preset: Next.js. `vercel.json` supplies the build command
-and the security headers, so nothing else needs setting. Every push to the
-connected branch then builds a deployment.
+`frontend`. Framework preset: Next.js. `vercel.json` supplies the build command;
+`next.config.ts` supplies the security headers and the Content Security Policy,
+whose `connect-src` is derived from `NEXT_PUBLIC_API_URL` at build time, so
+nothing else needs setting. Every push to the connected branch then builds a
+deployment.
 
 Either way, set one environment variable:
 
@@ -417,8 +452,10 @@ curl -s https://<api-host>/api/jobs/families | jq 'length' # 21
 # 5. Anonymous writes are refused.
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<api-host>/api/recommendations   # 401
 
-# 6. The AI layer's status. "enabled":false means no GROQ_API_KEY is set, and
-#    that is a valid state: every AI route answers 503 and nothing else changes.
+# 6. The AI layer's status, resolved per user. "enabled":false means neither a
+#    saved provider nor a deployment GROQ_API_KEY is configured for this user,
+#    and that is a valid state: AI generation routes answer 503 and the core is
+#    unaffected.
 TOKEN=$(curl -s -X POST https://<api-host>/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"<you>","password":"<password>"}' | jq -r .access_token)
@@ -437,6 +474,15 @@ curl -s -X POST https://<api-host>/api/ai/mentor/ask \
 
 A non-empty answer means the credential reached the provider, the model
 answered, and the answer was validated against the application's schema.
+
+The same path can be checked from a shell without an HTTP client. The script
+defaults to a local keyless Ollama endpoint; for a hosted provider pass
+`--base-url`, `--model` and `--api-key` (or the `LIVE_PROVIDER_*` variables):
+
+```bash
+cd backend
+python -m scripts.check_live_provider
+```
 
 Then the user journey, on a phone viewport and a desktop viewport:
 
@@ -478,6 +524,24 @@ npm run test:e2e
 The administrator specs are skipped unless `E2E_ADMIN_EMAIL` and
 `E2E_ADMIN_PASSWORD` are exported, because a repository should not carry an
 administrator's password.
+
+### Inspecting the production database
+
+The database is not reachable from a laptop. Render's internal URL only resolves
+on Render's private network, and the instance's IP allow-list holds one entry:
+the API service's own egress address. The way in is the dashboard's **Shell**
+tab, which opens `psql` inside the Postgres container.
+
+[`production-queries.sql`](production-queries.sql) is a set of read-only queries
+written against this schema — accounts, profiles, the recommendation runs and
+the skill gaps they produced, the audit trail, resumes, roadmaps and community
+feedback. It can be pasted into the Shell whole, or a single query copied out
+of it. Every statement in it is a `SELECT`.
+
+The Shell is a superuser session on a live database, so one warning belongs
+here: do not run `select *` from the `user` table. The password hashes land in
+the terminal scrollback and in Render's log. The queries name their columns
+instead.
 
 ---
 

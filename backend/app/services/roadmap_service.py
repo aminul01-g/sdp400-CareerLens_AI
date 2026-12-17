@@ -50,7 +50,12 @@ from app.schemas.ai import (
     RoadmapTaskUpdate,
 )
 from app.schemas.llm import RoadmapPlanOutput
-from app.services import ai_context_service, groq_service, skill_service
+from app.services import (
+    ai_context_service,
+    groq_service,
+    llm_provider_service,
+    skill_service,
+)
 
 logger = logging.getLogger("app.services.roadmap")
 
@@ -107,9 +112,7 @@ def _sanitise_plan(
             continue
         task.skill_name = resolve_skill(task.skill_name)
         task.resource_ids = [
-            resource_id
-            for resource_id in task.resource_ids
-            if resource_id in allowed_resource_ids
+            resource_id for resource_id in task.resource_ids if resource_id in allowed_resource_ids
         ]
         cleaned_tasks.append(task)
         if len(cleaned_tasks) >= MAX_TASKS:
@@ -125,9 +128,7 @@ def _sanitise_plan(
     return plan
 
 
-def _skill_resolver(
-    db: Session, gap_names: dict[str, str]
-) -> Callable[[str], str]:
+def _skill_resolver(db: Session, gap_names: dict[str, str]) -> Callable[[str], str]:
     """Build the function that turns a written skill name into a canonical slug.
 
     Two steps, in order. The gap names first, because they are the verified
@@ -175,7 +176,9 @@ def generate(
     request: RoadmapGenerateRequest,
 ) -> RoadmapRead:
     """Build a plan for one role and save it."""
-    groq_service.require_provider()
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     role, _spec, report = ai_context_service.gap_report(db, user, request.job_role_id)
     facts = ai_context_service.build_facts(db, user, job_role_id=request.job_role_id)
 
@@ -195,9 +198,7 @@ def generate(
         str(item.get("slug", "")): str(item.get("name", ""))
         for item in ai_context_service.role_requirements(db, request.job_role_id)
     }
-    gap_slugs = {
-        slug for slug, name in all_slugs.items() if name in missing_names and slug
-    }
+    gap_slugs = {slug for slug, name in all_slugs.items() if name in missing_names and slug}
     # The written name of each gap, so a name the model produces can be
     # resolved without guessing at a slug format.
     gap_names = {name: slug for slug, name in all_slugs.items() if name in missing_names}
@@ -217,6 +218,7 @@ def generate(
     plan = groq_service.run_structured(
         messages,
         RoadmapPlanOutput,
+        provider=provider,
         schema_name="learning_roadmap",
         reasoning_effort="medium",
         max_completion_tokens=6000,
@@ -246,7 +248,7 @@ def generate(
         duration_weeks=request.duration_weeks,
         language=language,
         plan=document,
-        generated_by=f"groq:{groq_service.provider_status().get('model', '')}",
+        generated_by=provider.generated_by,
         gap_skills=sorted(gap_slugs),
     )
     db.add(roadmap)
@@ -332,9 +334,7 @@ def _to_read(
     for entry in document_tasks:
         key = str(entry.get("task_key", ""))
         stored = stored_tasks.get(key)
-        resources = registry.resolve(
-            [str(item) for item in entry.get("resource_ids", [])]
-        )
+        resources = registry.resolve([str(item) for item in entry.get("resource_ids", [])])
         tasks.append(
             RoadmapTaskRead(
                 task_key=key,
@@ -353,9 +353,7 @@ def _to_read(
                 notes=stored.notes if stored else "",
                 portfolio_url=stored.portfolio_url if stored else "",
                 completed_at=(
-                    stored.completed_at.isoformat()
-                    if stored and stored.completed_at
-                    else None
+                    stored.completed_at.isoformat() if stored and stored.completed_at else None
                 ),
             )
         )
@@ -483,6 +481,104 @@ def update_task(
     db.commit()
     db.refresh(task)
     return _task_read(task, roadmap)
+
+
+def apply_task_skill(
+    db: Session,
+    user: User,
+    roadmap_id: int,
+    task_key: str,
+    *,
+    proficiency: int,
+):
+    """Close the loop: a completed task proposes its skill for the profile.
+
+    The skill is never caller-chosen. It is the ``skill_slug`` stored in the
+    plan document for this task, and it must still be one of the roadmap's
+    verified ``gap_skills`` — the skills the engine reported missing when
+    the plan was made. The task must be marked complete first. What the
+    caller supplies is only the proficiency they can now honestly claim;
+    the row is upserted as a confirmed manual skill used today, so the
+    next recommendation run scores it (and the run history shows the delta).
+
+    Returns the updated ``UserSkillRead``.
+    """
+    from app.core.exceptions import ConflictError, UnprocessableError
+    from app.models.skill import Skill
+    from app.models.user_skill import SkillSource, UserSkill
+    from app.schemas.skill import UserSkillRead
+
+    roadmap = db.scalar(
+        select(LearningRoadmap)
+        .options(selectinload(LearningRoadmap.tasks))
+        .where(LearningRoadmap.id == roadmap_id, LearningRoadmap.user_id == user.id)
+    )
+    if roadmap is None:
+        raise NotFoundError("That learning plan does not exist.")
+    task = next((item for item in roadmap.tasks if item.task_key == task_key), None)
+    if task is None:
+        raise NotFoundError("That task is not part of this learning plan.")
+    if not task.is_complete:
+        raise ConflictError(
+            "Mark the task complete first — the skill outcome is recorded "
+            "against work you say you finished.",
+            code="task_not_complete",
+        )
+
+    document = roadmap.plan or {}
+    entry: dict[str, Any] = next(
+        (
+            item
+            for item in document.get("tasks") or []
+            if str(item.get("task_key", "")) == task.task_key
+        ),
+        {},
+    )
+    slug = str(entry.get("skill_slug", "")).strip()
+    gap_slugs = {str(item) for item in (roadmap.gap_skills or [])}
+    if not slug or slug not in gap_slugs:
+        raise UnprocessableError(
+            "This task does not target a verified skill gap from the plan, "
+            "so it cannot add a skill to your profile.",
+            code="skill_not_verified_gap",
+        )
+
+    skill = db.scalar(select(Skill).where(Skill.slug == slug))
+    if skill is None:
+        raise UnprocessableError(f"Skill '{slug}' is not in the taxonomy.", code="unknown_skill")
+
+    from datetime import date as _date
+
+    row = db.get(UserSkill, (user.id, skill.id))
+    if row is None:
+        row = UserSkill(
+            user_id=user.id,
+            skill_id=skill.id,
+            proficiency=proficiency,
+            source=SkillSource.MANUAL.value,
+            last_used_at=_date.today(),
+            confirmed=True,
+        )
+        db.add(row)
+    else:
+        row.proficiency = proficiency
+        row.last_used_at = _date.today()
+        row.confirmed = True
+    db.commit()
+    db.refresh(row)
+    return UserSkillRead(
+        skill_id=row.skill_id,
+        name=skill.name,
+        slug=skill.slug,
+        category=skill.category,
+        proficiency=row.proficiency,
+        years_used=float(row.years_used) if row.years_used is not None else None,
+        last_used_at=row.last_used_at,
+        source=row.source,
+        confirmed=row.confirmed,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
 
 
 def _task_read(task: LearningRoadmapTask, roadmap: LearningRoadmap) -> RoadmapTaskRead:

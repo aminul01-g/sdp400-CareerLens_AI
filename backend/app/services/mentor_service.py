@@ -31,7 +31,7 @@ from app.ml import prompts
 from app.models.profile import Profile
 from app.models.user import User
 from app.schemas.ai import MentorAnswerRead, MentorAskRequest
-from app.services import ai_context_service, groq_service
+from app.services import ai_context_service, groq_service, llm_provider_service
 
 #: The number of recent exchanges the model is shown. Three exchanges is
 #: enough for "what about the second one?" and short enough that the
@@ -142,9 +142,12 @@ def ask(
     request: MentorAskRequest,
 ) -> MentorAnswerRead:
     """Answer one question, grounded in the user's verified record."""
-    # The deployment-level check comes first: a user on a deployment without a
-    # provider should be told that, not told that a role does not exist.
-    groq_service.require_provider()
+    # The provider check comes first: a user with no provider configured —
+    # neither their own saved default nor the deployment's — should be told
+    # that, not told that a role does not exist.
+    provider = groq_service.require_provider(
+        provider=llm_provider_service.resolve_provider(db, user)
+    )
     language = _language_for(db, user, request.language)
     facts = ai_context_service.build_facts(db, user, job_role_id=request.job_role_id)
 
@@ -160,6 +163,7 @@ def ask(
     )
     answer = groq_service.run_chat(
         messages,
+        provider=provider,
         temperature=0.6,
         reasoning_effort="medium",
         # The model's reasoning comes out of the same allowance as the answer,
@@ -168,7 +172,7 @@ def ask(
     )
     return MentorAnswerRead(
         answer=answer.strip(),
-        generated_by=f"groq:{groq_service.provider_status().get('model', '')}",
+        generated_by=provider.generated_by,
         language=language,
         context_used=_context_used(facts),
         limitations=_limitations(facts, request.message),

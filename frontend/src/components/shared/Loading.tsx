@@ -25,7 +25,7 @@ export function LoadingCards({ count = 3, className }: { count?: number; classNa
   return (
     <div className={cn("grid gap-4 md:grid-cols-2 lg:grid-cols-3", className)}>
       {Array.from({ length: count }).map((_, index) => (
-        <div key={index} className="rounded-lg border p-4 space-y-3">
+        <div key={index} className="rounded-xl border p-4 shadow-soft space-y-3">
           <Skeleton className="h-5 w-2/3" />
           <SkeletonText lines={2} />
         </div>

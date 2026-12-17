@@ -1,11 +1,10 @@
 name: CI
 
-# Every claim this project makes about itself — "702 tests, 0 failures",
-# "92% statement coverage", "ruff and mypy clean", "38 browser tests" — is a
-# claim about code that changes. A claim that is not checked is a claim that
-# decays, and this repository had no CI at all until now: the numbers in
-# README.md were true on the day they were written and nobody was there to
-# notice when they stopped being.
+# Every claim this project makes about itself — test count, statement coverage,
+# lint, types, the browser suite — is a claim about code that changes. A claim
+# that is not checked is a claim that decays, and this repository had no CI at
+# all until now: the numbers in README.md were true on the day they were written
+# and nobody was there to notice when they stopped being.
 #
 # The gates below are the ones the documentation already claims. Each one is
 # a command a developer can run locally, so a red build is never a mystery.
@@ -39,7 +38,9 @@ jobs:
           POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
           POSTGRES_USER: careerlens
           POSTGRES_PASSWORD: careerlens_ci_password
-          POSTGRES_DB: careerlens_test
+          # The app connects to `careerlens` (DATABASE_URL); the test database
+          # `careerlens_test` is created by the fixtures on first use.
+          POSTGRES_DB: careerlens
         ports:
           - 5432:5432
         options: >-
@@ -66,6 +67,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
 
+      - name: Migrate the application database
+        # test_erd.py inspects the live schema through app.db.session.engine,
+        # which reads DATABASE_URL — so that database needs its tables too.
+        env:
+          DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
+          JWT_SECRET_KEY: ci-secret-key-that-is-definitely-long-enough-123456
+        run: alembic upgrade head
+
       - name: Test suite with coverage
         env:
           DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
@@ -82,7 +91,7 @@ jobs:
         run: mypy app
 
       - name: The repository's own compliance gate
-        # 34 assertions about the things that must never regress: no legacy
+        # 37 assertions about the things that must never regress: no legacy
         # Flask module, no tracked secret, no mock data, no predecessor
         # branding, and the ML layer's import purity.
         run: python ../scripts/verify_compliance.py
@@ -91,6 +100,9 @@ jobs:
         # docs/api.md and docs/erd.md are generated from the live system and
         # are supposed to be regenerated whenever a route or a column moves.
         # A test asserts that; this step reports the diff if it is stale.
+        env:
+          DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
+          JWT_SECRET_KEY: ci-secret-key-that-is-definitely-long-enough-123456
         run: |
           python scripts/generate_api_docs.py
           git diff --exit-code -- ../docs/api.md \
@@ -193,12 +205,21 @@ jobs:
           python -m scripts.seed_taxonomy
           python -m scripts.seed_job_roles
           python -m scripts.seed_admin
+          python -m scripts.seed_dev_users
+          python -m scripts.seed_job_postings
+
+      - name: Build the frontend
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+        run: npm run build
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
       - name: Run the browser suite
         env:
+          DATABASE_URL: postgresql+psycopg://careerlens:careerlens_ci_password@localhost:5432/careerlens
+          JWT_SECRET_KEY: ci-secret-key-that-is-definitely-long-enough-123456
           NEXT_PUBLIC_API_URL: http://localhost:8000
           E2E_ADMIN_EMAIL: admin@careerlens.dev
           E2E_ADMIN_PASSWORD: Adm-CiPassword2026
