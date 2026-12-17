@@ -176,6 +176,7 @@ Environment variable ALLOWED_ORIGIN is not read by this application; did you mea
    python -m scripts.seed_taxonomy
    python -m scripts.seed_job_roles
    python -m scripts.seed_admin
+   python -m scripts.seed_guest_demo
    uvicorn app.main:app --host 0.0.0.0 --port $PORT
    ```
 
@@ -220,6 +221,10 @@ read on every boot, the administrator's password does not change between deploys
 a demotion made in the admin UI is undone by the next deploy. When the two variables
 are absent the script logs a warning and returns success, so a deployment that does
 not want an administrator still boots.
+
+`seed_guest_demo.py` is idempotent the same way and also runs at boot, because
+the demo is only useful if a wiped demo profile comes back on the next cold
+start.
 
 Note that `render.yaml` only reaches a service when the blueprint is applied. A
 service created before a change to the blueprint keeps the start command it was
@@ -332,6 +337,7 @@ cd backend
 python -m scripts.seed_taxonomy     # 250 skills, 1,159 aliases
 python -m scripts.seed_job_roles    # 100 roles, 1,234 requirements
 python -m scripts.seed_admin        # reads ADMIN_EMAIL / ADMIN_PASSWORD
+python -m scripts.seed_guest_demo   # shared guest demo account, no credentials
 python -m scripts.seed_dev_users    # optional, development only
 ```
 

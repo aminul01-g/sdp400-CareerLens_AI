@@ -1,7 +1,7 @@
 /**
  * The market features, in a browser.
  *
- * Covers the four gaps closed in migration 0017:
+ * Covers the four gaps closed in migration 0018:
  *
  * - posting trust checks, cover-letter drafting from a posting, and reporting;
  * - tracker pipeline analytics with a stored, editable, downloadable cover letter;

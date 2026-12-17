@@ -51,7 +51,10 @@ Every clause of the proposal's §4.1 modules, with evidence.
 
 Non-module additions: authentication (`/api/auth/*`, including verification and
 password reset), a public job catalogue, dashboard aggregates, the audit log,
-and optional feedback.
+and optional feedback. The public demo is a read-only guest session
+(`POST /api/auth/guest`, `tests/test_guest.py`): no credentials, a shared demo
+profile, and every write refused with `guest_read_only` except refresh and
+logout.
 
 **Totals:** 118 paths, 161 operations, 44 screens, 955 tests in 56 files,
 92% statement coverage, ruff and mypy clean.

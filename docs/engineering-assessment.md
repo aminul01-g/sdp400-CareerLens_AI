@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-16
 **Repository:** `/home/aminul/Development/sdp400` (branch `feat/frontend-redesign`)
-**Scope:** end-to-end review of backend, frontend, tests, security boundaries, evaluation, documentation, CI and deployment configuration, followed by targeted fixes and verification. A later market-gap pass (migration `0017_market_features`) added the employer portal, posting trust checks/reports with admin moderation, tracker analytics and the cover-letter studio; final figures below reflect the post-market workspace.
+**Scope:** end-to-end review of backend, frontend, tests, security boundaries, evaluation, documentation, CI and deployment configuration, followed by targeted fixes and verification. A later market-gap pass (migration `0018_market_features`) added the employer portal, posting trust checks/reports with admin moderation, tracker analytics and the cover-letter studio; final figures below reflect the post-market workspace.
 
 This is an evidence-based evaluation. Scores are the auditor's judgement, not a
 measured metric; every claim about tests or commands below was observed in this
@@ -485,7 +485,7 @@ presented as a high-assurance or externally validated career advice product.
 
 ### Final verification summary
 
-- **Backend:** full suite **955 passed, 0 failed** (437.81 s), **92%** statement coverage (10,892 statements, 892 missed); market-feature targeted suite passed; `ruff` clean; `mypy` clean across 135 app source files; migration `0017_market_features` applied locally.
+- **Backend:** full suite **955 passed, 0 failed** (437.81 s), **92%** statement coverage (10,892 statements, 892 missed); market-feature targeted suite passed; `ruff` clean; `mypy` clean across 135 app source files; migration `0018_market_features` applied locally.
 - **Live provider and alerts:** `python -m scripts.check_live_provider` passed against local keyless Ollama (`qwen2.5:3b`) for `list_models`, chat and structured output; `python -m scripts.dispatch_alerts --dry-run` ran cleanly against the local database.
 - **Repository gates:** `verify_compliance.py` **37 passed, 0 failed**; `python -m app.ml.evaluation --check` passes with top-1 0.692, top-3 1.000, MRR 0.840, 12 signal pairs and 26/26 silence-neutral; generated API docs (118 paths, 161 operations), ERD (32 tables) and evaluation report (955 tests, 92%) pass their drift tests; `git diff --check` clean.
 - **Frontend/browser:** `npm run lint`, `npm run typecheck` and `npm run build` pass; Playwright live-app run **56 tests: 54 passed, 2 skipped (administrator accessibility and moderation specs without local credentials), 0 failed**; served CSP and baseline security headers were asserted by `security.spec.ts`; employer registration, posting checks, cover letter studio, reporting and tracker analytics were exercised in `market.spec.ts`.

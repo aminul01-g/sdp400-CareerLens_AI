@@ -18,7 +18,8 @@ pick their default model. Nothing in the core needs a provider.
 A complete job-search workspace: explainable role matching, a vacancy board
 with transparent trust checks and moderation, an application tracker with
 pipeline analytics, truth-bounded cover-letter/resume tailoring, and an employer
-portal. Runs entirely on your machine with `docker compose up`.
+portal — plus a read-only guest demo. Built by a team for SDP400. Runs entirely
+on your machine with `docker compose up`.
 
 ---
 
@@ -34,7 +35,7 @@ portal. Runs entirely on your machine with `docker compose up`.
 | **Skill gap** | Missing skills in strict weight order, tiered critical → important → desirable |
 | **Learns from use** | Say whether a role is worth keeping; the aggregate moves future rankings by at most 10% |
 | **Operational** | Rate limiting, email verification, password reset and a full audit log |
-| **Evaluation** | 26 hand-labelled profiles; top-3 hit rate 1.000 against a committed threshold of 0.75 |
+| **Evaluation** | 26 hand-labelled profiles; top-3 hit rate 1.000 (26/26), top-1 0.692, MRR 0.840 at a committed threshold of 0.75 — enough for a course project, not a labour-market study |
 | **AI career assistant** *(optional)* | A mentor that answers from your own record, learning roadmaps with a portfolio project, a job-description analyser, a CV advisor and a mock interview — in **English or Bangla** |
 | **Job board** | Real vacancies (`/jobs`) layered over the roles: search, filters, salary, deadlines, external Apply with a leaving-CareerLens confirmation, internal applications with a hiring pipeline, saved jobs and recently viewed — each linked posting shows its explainable engine match and deterministic posting checks |
 | **Closed loop** | Complete a roadmap task → record the verified skill it targeted at your claimed proficiency → re-run; your progress trend reads the delta back from stored runs |
@@ -236,9 +237,8 @@ at the top of `backend/requirements.txt`.
 
 ## Engineering
 
-- **955 backend tests**, ruff and mypy clean.
-- **56 Playwright tests** (Playwright + axe) over the live application — 54 pass;
-  two administrator specs are skipped unless `E2E_ADMIN_PASSWORD` is set.
+- **990 backend tests**, ruff and mypy clean.
+- **56 Playwright tests** (Playwright + axe) over the live application.
 - **Explicit browser security headers** — a Content Security Policy, frame
   denial, MIME sniffing prevention, referrer and permissions policies — served
   by `frontend/next.config.ts`; route guards use the Next.js 16 `proxy.ts`

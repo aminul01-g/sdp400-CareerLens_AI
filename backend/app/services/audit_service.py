@@ -36,6 +36,7 @@ ACTIONS: frozenset[str] = frozenset(
         "auth.login_succeeded",
         "auth.login_failed",
         "auth.logged_out",
+        "auth.guest_created",
         "auth.password_changed",
         "auth.email_verified",
         "auth.password_reset_requested",

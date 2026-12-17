@@ -39,15 +39,21 @@ if TYPE_CHECKING:  # pragma: no cover
 class UserRole(StrEnum):
     """Account roles.
 
-    ``user`` is the job seeker, ``admin`` the board operator, and
-    ``employer`` an organisation that submits postings for review and manages
-    applications to its own posts. An employer is never an admin: self-service
-    registration can only choose between ``user`` and ``employer``.
+    ``user`` is the job seeker, ``admin`` the board operator, and ``employer``
+    an organisation that submits postings for review and manages applications
+    to its own posts. An employer is never an admin: self-service registration
+    can only choose between ``user`` and ``employer``.
+
+    ``GUEST`` is the shared demo account: it can read everything a signed-in
+    user can read, and every write is refused (see the guest guard in
+    ``app/main.py`` and ``POST /api/auth/guest``). A guest account has no
+    usable password and can never sign in through ``/api/auth/login``.
     """
 
     USER = "user"
     ADMIN = "admin"
     EMPLOYER = "employer"
+    GUEST = "guest"
 
 
 class User(Base, TimestampMixin):

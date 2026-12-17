@@ -1,4 +1,4 @@
-"""Revision 15 — job postings: real vacancies on top of the role knowledge base.
+"""Revision 16 — job postings: real vacancies on top of the role knowledge base.
 
 Four new tables, nothing altered:
 
@@ -17,8 +17,8 @@ Constraint names follow ``app.db.base.NAMING_CONVENTION`` exactly, because
 ``test_schema_matches_models`` compares the live catalogue with the model
 metadata name-for-name. Index names repeat the models' explicit names.
 
-Revision ID: 0015_job_postings
-Revises: 0014_llm_provider_config
+Revision ID: 0016_job_postings
+Revises: 0015_llm_provider_config
 Create Date: 2026-12-10
 """
 
@@ -30,8 +30,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0015_job_postings"
-down_revision: str | None = "0014_llm_provider_config"
+revision: str = "0016_job_postings"
+down_revision: str | None = "0015_llm_provider_config"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

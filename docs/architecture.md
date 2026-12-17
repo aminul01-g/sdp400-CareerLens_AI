@@ -233,7 +233,7 @@ different question than the one the user is looking at.
 
 `resume_detected_skill` is a separate table from `user_skill` for the reason above.
 
-The market layer (migration `0017_market_features`) extends this model without
+The market layer (migration `0018_market_features`) extends this model without
 changing the engine: `job_posting.employer_id` and the `employer` role make
 postings attributable to self-service employer accounts; `posting_status` gains
 `pending_review` so submissions stay hidden until an administrator publishes

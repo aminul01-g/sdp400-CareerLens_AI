@@ -5,8 +5,8 @@ archetypes with weighted required skills, which the recommendation engine
 scores users against. What it did not have was the thing candidates
 actually apply to — a **vacancy** at a company, in a place, for a salary,
 before a deadline. This document describes the posting layer (migration
-`0015_job_postings`, extended by `0016_tracker_and_alerts` and
-`0017_market_features`) that sits on top of the role engine without changing
+`0016_job_postings`, extended by `0017_tracker_and_alerts` and
+`0018_market_features`) that sits on top of the role engine without changing
 it.
 
 ## The core idea: a posting linked to a role carries an explainable match

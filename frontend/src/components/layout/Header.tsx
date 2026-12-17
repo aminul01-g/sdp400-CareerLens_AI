@@ -39,7 +39,7 @@ const publicNavLinks = [
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isAuthenticated, isAdmin, logout, isLoading } = useAuth();
+  const { user, isAuthenticated, isAdmin, isGuest, logout, isLoading } = useAuth();
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   // Close the mobile menu on navigation; leaving it open hides the page the user
@@ -57,6 +57,7 @@ export function Header() {
   const homeHref = isAuthenticated ? "/dashboard" : "/";
 
   return (
+    <>
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
         <Brand href={homeHref} compactOnSmall />
@@ -216,6 +217,18 @@ export function Header() {
         </div>
       ) : null}
     </header>
+      {isGuest ? (
+        <div className="border-b bg-muted/60" role="status">
+          <p className="container mx-auto px-4 py-2 text-center text-sm text-muted-foreground">
+            You&apos;re exploring the demo as a guest — changes aren&apos;t saved.{" "}
+            <Link href="/register" className="font-medium text-primary hover:underline">
+              Create an account
+            </Link>{" "}
+            to keep your work.
+          </p>
+        </div>
+      ) : null}
+    </>
   );
 }
 

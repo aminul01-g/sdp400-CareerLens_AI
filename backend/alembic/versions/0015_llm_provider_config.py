@@ -1,4 +1,4 @@
-"""Revision 14 — user-supplied LLM provider configurations.
+"""Revision 15 — user-supplied LLM provider configurations.
 
 One table: ``llm_provider_config``. A user may save several provider
 connections (provider, base URL, model, and an API key encrypted at rest with
@@ -15,8 +15,8 @@ Two database-level guarantees are worth stating:
 
 Nothing here is destructive: one new table, no altered columns.
 
-Revision ID: 0014_llm_provider_config
-Revises: 0013_ai_features
+Revision ID: 0015_llm_provider_config
+Revises: 0014_guest_role
 Create Date: 2026-12-10
 """
 
@@ -27,8 +27,8 @@ from typing import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0014_llm_provider_config"
-down_revision: str | None = "0013_ai_features"
+revision: str = "0015_llm_provider_config"
+down_revision: str | None = "0014_guest_role"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

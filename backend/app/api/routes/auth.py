@@ -26,7 +26,7 @@ from app.schemas.auth import (
     UserUpdateRequest,
     VerifyEmailRequest,
 )
-from app.services import account_service, auth_service, cv_service
+from app.services import account_service, auth_service, cv_service, guest_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -61,6 +61,27 @@ def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
 )
 def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
     user = auth_service.authenticate(db, str(payload.email), payload.password)
+    return auth_service.build_token_response(user)
+
+
+@router.post(
+    "/guest",
+    response_model=TokenResponse,
+    summary="Start a read-only guest demo session",
+    dependencies=[Depends(rate_limit("auth"))],
+    responses={
+        429: {"description": "Too many attempts from this address"},
+    },
+)
+def guest(db: DbSession) -> TokenResponse:
+    """Mint a session for the shared guest account. No credentials needed.
+
+    The account and its demo data are created on first use (and repaired on
+    later ones) by ``guest_service``. The token it returns is an ordinary
+    token for a ``guest``-role user: reads work everywhere, and the guest
+    guard in ``app/main.py`` refuses every write except refresh and logout.
+    """
+    user = guest_service.ensure_guest_account(db)
     return auth_service.build_token_response(user)
 
 

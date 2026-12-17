@@ -59,6 +59,7 @@ alembic upgrade head
 python -m scripts.seed_taxonomy       # 250 skills, 1,016 normalised surface forms
 python -m scripts.seed_job_roles      # 100 roles, 1,234 weighted requirements
 python -m scripts.seed_admin          # reads ADMIN_EMAIL / ADMIN_PASSWORD
+python -m scripts.seed_guest_demo     # shared guest demo account (no credentials)
 ```
 
 > Use `python -m scripts.seed_x`, **not** `python scripts/seed_x.py`. Run by path,
@@ -125,7 +126,7 @@ alembic/          Migrations. Never edit one that has been applied.
 data/             The knowledge base. skills_taxonomy.json, job_roles.json,
                   learning_resources.json (211 verified learning resources).
 scripts/          Seeds, doc generators, fixture generator, live-provider check, alert sweep.
-tests/            56 files, 955 tests.
+tests/            pytest suite, one file per module.
 ```
 
 Dependencies point downwards. A route that contains an `if` statement is a route

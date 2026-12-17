@@ -1,4 +1,4 @@
-"""Revision 16 — the personal job tracker and saved-search alerts.
+"""Revision 17 — the personal job tracker and saved-search alerts.
 
 Two new tables, nothing altered:
 
@@ -17,8 +17,8 @@ Constraint names follow ``app.db.base.NAMING_CONVENTION`` exactly, because
 ``test_schema_matches_models`` compares the live catalogue with the model
 metadata name-for-name.
 
-Revision ID: 0016_tracker_and_alerts
-Revises: 0015_job_postings
+Revision ID: 0017_tracker_and_alerts
+Revises: 0016_job_postings
 Create Date: 2026-12-10
 """
 
@@ -30,8 +30,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0016_tracker_and_alerts"
-down_revision: str | None = "0015_job_postings"
+revision: str = "0017_tracker_and_alerts"
+down_revision: str | None = "0016_job_postings"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

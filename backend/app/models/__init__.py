@@ -105,7 +105,7 @@ __all__ = [
 #: deployment-wide limit rather than a per-process one.
 CORE_TABLE_COUNT = 14
 # 29 = 25 + job_posting, saved_job, job_application, job_view
-# (0015_job_postings.py). 31 = 29 + job_tracker_entry, saved_search
-# (0016_tracker_and_alerts.py). 32 = 31 + job_posting_report
-# (0017_market_features.py).
+# (0016_job_postings.py). 31 = 29 + job_tracker_entry, saved_search
+# (0017_tracker_and_alerts.py). 32 = 31 + job_posting_report
+# (0018_market_features.py).
 TOTAL_TABLE_COUNT = 32

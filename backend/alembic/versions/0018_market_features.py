@@ -1,4 +1,4 @@
-"""Revision 17 — market features: cover letters, posting reports, employers.
+"""Revision 18 — market features: cover letters, posting reports, employers.
 
 Alters existing tables and adds one new table:
 
@@ -19,8 +19,8 @@ Constraint names follow ``app.db.base.NAMING_CONVENTION`` exactly, because
 ``test_schema_matches_models`` compares the live catalogue with the model
 metadata name-for-name.
 
-Revision ID: 0017_market_features
-Revises: 0016_tracker_and_alerts
+Revision ID: 0018_market_features
+Revises: 0017_tracker_and_alerts
 Create Date: 2026-12-16
 """
 
@@ -31,8 +31,8 @@ from typing import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0017_market_features"
-down_revision: str | None = "0016_tracker_and_alerts"
+revision: str = "0018_market_features"
+down_revision: str | None = "0017_tracker_and_alerts"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

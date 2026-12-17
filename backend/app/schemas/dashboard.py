@@ -59,7 +59,7 @@ class AdminOverview(BaseModel):
     latest_run_at: datetime | None = None
     families: list[dict[str, Any]] = Field(default_factory=list)
     top_skills: list[dict[str, Any]] = Field(default_factory=list)
-    # Job-board aggregates (0015_job_postings). Defaults keep older payloads
+    # Job-board aggregates (0016_job_postings). Defaults keep older payloads
     # and tests that construct this schema directly working.
     published_postings: int = 0
     draft_postings: int = 0

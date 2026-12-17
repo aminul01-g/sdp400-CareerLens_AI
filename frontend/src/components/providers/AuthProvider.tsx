@@ -27,7 +27,9 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isEmployer: boolean;
+  isGuest: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginAsGuest: () => Promise<void>;
   register: (input: {
     name: string;
     email: string;
@@ -91,6 +93,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [queryClient],
   );
 
+  const loginAsGuest = React.useCallback(async () => {
+    const response = await authApi.guest();
+    setSession(response.access_token, response.user);
+    setUser(response.user);
+    await queryClient.invalidateQueries();
+  }, [queryClient]);
+
   const register = React.useCallback(
     async (input: {
       name: string;
@@ -137,12 +146,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === "admin",
       isEmployer: user?.role === "employer",
+      isGuest: user?.role === "guest",
       login,
+      loginAsGuest,
       register,
       logout,
       refreshUser: revalidate,
     }),
-    [user, isLoading, login, register, logout, revalidate],
+    [user, isLoading, login, loginAsGuest, register, logout, revalidate],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
